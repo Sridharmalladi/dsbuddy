@@ -131,7 +131,7 @@ export default function UploadPage() {
         <div className="lg:w-[52%] flex flex-col justify-center px-10 py-16 lg:px-16 lg:py-20 border-r border-border/50">
           <h1 className="text-5xl lg:text-6xl font-bold leading-[1.08] tracking-tight text-foreground mb-6">
             Your data has<br />a story.<br />
-            <span className="text-foreground/50">Let's read it<br />together.</span>
+            <span className="text-foreground/50">Let&apos;s read it<br />together.</span>
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-sm">
             Drop a CSV and get back something worth reading — field summaries, real risk flags, trained models, and a clear view of what matters before you touch any code.
