@@ -25,11 +25,12 @@ interface TooltipProps {
 function CorrelationTooltip({ active, payload }: TooltipProps) {
   if (!active || !payload?.length) return null;
   const { column, correlation } = payload[0].payload;
+  const corr = correlation ?? 0;
   return (
     <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-md">
       <p className="font-semibold">{column}</p>
-      <p className={`font-mono mt-0.5 ${correlation >= 0 ? "text-blue-600 dark:text-blue-400" : "text-orange-600 dark:text-orange-400"}`}>
-        r = {correlation >= 0 ? "+" : ""}{correlation.toFixed(4)}
+      <p className={`font-mono mt-0.5 ${corr >= 0 ? "text-blue-600 dark:text-blue-400" : "text-orange-600 dark:text-orange-400"}`}>
+        r = {corr >= 0 ? "+" : ""}{corr.toFixed(4)}
       </p>
     </div>
   );

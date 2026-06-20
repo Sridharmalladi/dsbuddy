@@ -168,29 +168,32 @@ export function DatasetSummaryCard({ result }: DatasetSummaryCardProps) {
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Top correlations with target
               </p>
-              {profile.top_correlations.slice(0, 5).map((edge) => (
-                <div
-                  key={edge.column}
-                  className="flex items-center justify-between gap-2"
-                >
-                  <span
-                    className="text-xs truncate max-w-[120px]"
-                    title={edge.column}
+              {profile.top_correlations.slice(0, 5).map((edge) => {
+                const corr = edge.correlation ?? 0;
+                return (
+                  <div
+                    key={edge.column}
+                    className="flex items-center justify-between gap-2"
                   >
-                    {edge.column}
-                  </span>
-                  <span
-                    className={`text-xs font-mono font-medium ${
-                      Math.abs(edge.correlation) > 0.5
-                        ? "text-green-700 dark:text-green-400"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {edge.correlation >= 0 ? "+" : ""}
-                    {edge.correlation.toFixed(3)}
-                  </span>
-                </div>
-              ))}
+                    <span
+                      className="text-xs truncate max-w-[120px]"
+                      title={edge.column}
+                    >
+                      {edge.column}
+                    </span>
+                    <span
+                      className={`text-xs font-mono font-medium ${
+                        Math.abs(corr) > 0.5
+                          ? "text-green-700 dark:text-green-400"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {corr >= 0 ? "+" : ""}
+                      {corr.toFixed(3)}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

@@ -98,13 +98,18 @@ interface InsightPanelProps {
 }
 
 export function InsightPanel({ insights }: InsightPanelProps) {
-  const highInsights = insights.insights.filter((i) => i.severity === "high");
-  const otherInsights = insights.insights.filter((i) => i.severity !== "high");
+  const allInsights = insights.insights ?? [];
+  const allRecs = insights.recommendations ?? [];
+  const allModels = insights.suggested_models ?? [];
+  const leakageCols = insights.leakage_risk_columns ?? [];
+
+  const highInsights = allInsights.filter((i) => i.severity === "high");
+  const otherInsights = allInsights.filter((i) => i.severity !== "high");
 
   const defaultOpen: string[] = [];
-  if (insights.leakage_risk_columns.length > 0) defaultOpen.push("leakage");
+  if (leakageCols.length > 0) defaultOpen.push("leakage");
   if (highInsights.length > 0) defaultOpen.push("findings-high");
-  if (insights.recommendations.length > 0) defaultOpen.push("recommendations");
+  if (allRecs.length > 0) defaultOpen.push("recommendations");
 
   return (
     <Card>
@@ -121,17 +126,17 @@ export function InsightPanel({ insights }: InsightPanelProps) {
 
         <Accordion type="multiple" defaultValue={defaultOpen} className="space-y-1">
           {/* Leakage risk */}
-          {insights.leakage_risk_columns.length > 0 && (
+          {leakageCols.length > 0 && (
             <AccordionItem value="leakage" className="border rounded-md px-3">
               <AccordionTrigger className="text-xs font-medium py-3 hover:no-underline">
                 <span className="flex items-center">
                   Leakage risk columns
-                  <CountBadge count={insights.leakage_risk_columns.length} />
+                  <CountBadge count={leakageCols.length} />
                 </span>
               </AccordionTrigger>
               <AccordionContent className="pb-3">
                 <div className="flex flex-wrap gap-1.5">
-                  {insights.leakage_risk_columns.map((col) => (
+                  {leakageCols.map((col) => (
                     <Badge
                       key={col}
                       variant="outline"
@@ -176,32 +181,32 @@ export function InsightPanel({ insights }: InsightPanelProps) {
           )}
 
           {/* Recommendations */}
-          {insights.recommendations.length > 0 && (
+          {allRecs.length > 0 && (
             <AccordionItem value="recommendations" className="border rounded-md px-3">
               <AccordionTrigger className="text-xs font-medium py-3 hover:no-underline">
                 <span className="flex items-center">
                   Recommendations
-                  <CountBadge count={insights.recommendations.length} />
+                  <CountBadge count={allRecs.length} />
                 </span>
               </AccordionTrigger>
               <AccordionContent className="pb-3">
-                <RecommendationsSection items={insights.recommendations} />
+                <RecommendationsSection items={allRecs} />
               </AccordionContent>
             </AccordionItem>
           )}
 
           {/* Suggested models */}
-          {insights.suggested_models.length > 0 && (
+          {allModels.length > 0 && (
             <AccordionItem value="models" className="border rounded-md px-3">
               <AccordionTrigger className="text-xs font-medium py-3 hover:no-underline">
                 <span className="flex items-center">
                   Suggested models
-                  <CountBadge count={insights.suggested_models.length} />
+                  <CountBadge count={allModels.length} />
                 </span>
               </AccordionTrigger>
               <AccordionContent className="pb-3">
                 <div className="flex flex-wrap gap-1.5">
-                  {insights.suggested_models.map((model) => (
+                  {allModels.map((model) => (
                     <Badge key={model} variant="secondary" className="text-xs">
                       {model}
                     </Badge>
@@ -212,9 +217,9 @@ export function InsightPanel({ insights }: InsightPanelProps) {
           )}
         </Accordion>
 
-        {insights.insights.length === 0 &&
-          insights.recommendations.length === 0 &&
-          insights.leakage_risk_columns.length === 0 && (
+        {allInsights.length === 0 &&
+          allRecs.length === 0 &&
+          leakageCols.length === 0 && (
             <p className="text-xs text-muted-foreground text-center py-4">
               No additional insights available.
             </p>

@@ -190,7 +190,7 @@ def _top_correlations(df: pl.DataFrame, target_column: str) -> list[CorrelationE
         corr_val = pair.select(
             pl.corr(col, target_column, method="pearson")
         ).item()
-        if corr_val is not None:
+        if corr_val is not None and corr_val == corr_val:  # skip None and NaN
             edges.append(CorrelationEdge(column=col, correlation=round(float(corr_val), 6)))
 
     edges.sort(key=lambda e: abs(e.correlation), reverse=True)

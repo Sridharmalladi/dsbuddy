@@ -113,10 +113,10 @@ class AgenticInsights(BaseModel):
     """Structured output from the Claude reasoning loop."""
 
     summary: str
-    insights: list[Insight]
-    recommendations: list[Recommendation]
-    suggested_models: list[str]
-    leakage_risk_columns: list[str]
+    insights: list[Insight] = Field(default_factory=list)
+    recommendations: list[Recommendation] = Field(default_factory=list)
+    suggested_models: list[str] = Field(default_factory=list)
+    leakage_risk_columns: list[str] = Field(default_factory=list)
 
 
 class NotebookResponse(BaseModel):

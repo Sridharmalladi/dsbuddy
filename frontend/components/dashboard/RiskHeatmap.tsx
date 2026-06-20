@@ -47,13 +47,13 @@ function buildMatrix(insights: AgenticInsights): HeatmapMatrix {
     raw[col][riskType].descs.push(desc);
   }
 
-  for (const item of insights.insights) {
+  for (const item of (insights.insights ?? [])) {
     const label = item.type.replace(/_/g, " ");
-    if (item.columns.length > 0) {
+    if ((item.columns ?? []).length > 0) {
       for (const col of item.columns) add(col, label, item.severity, item.message);
     }
   }
-  for (const col of insights.leakage_risk_columns) {
+  for (const col of (insights.leakage_risk_columns ?? [])) {
     add(col, "leakage risk", "high", "Potential target leakage detected");
   }
 
