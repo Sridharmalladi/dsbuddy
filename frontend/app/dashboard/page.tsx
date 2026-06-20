@@ -18,19 +18,14 @@ import { DataPreviewTable } from "@/components/dashboard/DataPreviewTable";
 import { NotebookExportButton } from "@/components/dashboard/NotebookExportButton";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeftIcon } from "lucide-react";
 import { useAssist } from "@/lib/assist-context";
 import type { AnalyzeResponse } from "@/lib/types";
 
-// Browser-only components — dynamically imported with ssr:false to avoid
-// hydration crashes from ResizeObserver (@xyflow/react, recharts) and
-// fixed-position tooltips (RiskHeatmap, ChatDrawer).
 const FeatureGraphView = dynamic(
   () => import("@/components/dashboard/FeatureGraphView").then((m) => ({ default: m.FeatureGraphView })),
-  { ssr: false, loading: () => <Skeleton className="h-[500px] w-full rounded-lg" /> }
+  { ssr: false, loading: () => <Skeleton className="h-[400px] w-full rounded" /> }
 );
 const DistributionChart = dynamic(
   () => import("@/components/dashboard/DistributionChart").then((m) => ({ default: m.DistributionChart })),
@@ -54,7 +49,6 @@ export default function DashboardPage() {
   const router = useRouter();
   const { on: assistOn, toggle: toggleAssist } = useAssist();
 
-  // Wait one tick for hydration before redirecting — Zustand resets on hard refresh.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   useEffect(() => {
@@ -63,32 +57,48 @@ export default function DashboardPage() {
 
   if (!hydrated || !result) return <DashboardSkeleton />;
 
+  const { file_info, profile } = result;
+
   return (
-    <div className="min-h-screen bg-background transition-colors duration-200">
-      {/* ── Top bar ── */}
-      <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-sm px-4 py-2.5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 min-w-0">
-          <Button variant="ghost" size="sm" asChild className="shrink-0">
-            <Link href="/upload">
-              <ArrowLeftIcon className="h-4 w-4 mr-1" />
-              <span className="hidden sm:inline">New analysis</span>
-            </Link>
-          </Button>
-          <Separator orientation="vertical" className="h-4 shrink-0" />
-          <h1
-            className="text-sm font-semibold truncate"
-            title={result.file_info.filename}
-          >
-            {result.file_info.filename}
-          </h1>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
+    <div className="min-h-screen bg-background flex flex-col">
+
+      {/* ── Nav ── */}
+      <nav className="flex items-center gap-4 px-8 py-4 border-b border-border/60 sticky top-0 z-30 bg-background/95 backdrop-blur-sm">
+        <Link
+          href="/upload"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeftIcon className="h-3 w-3" />
+          dsbuddy
+        </Link>
+
+        <span className="text-border/80">·</span>
+
+        <span className="text-xs font-medium text-foreground truncate max-w-[200px]" title={file_info.filename}>
+          {file_info.filename}
+        </span>
+
+        {profile && (
+          <>
+            <span className="text-border/80">·</span>
+            <span className="text-xs text-muted-foreground">
+              {file_info.row_count.toLocaleString()} rows · {file_info.column_count} cols
+            </span>
+          </>
+        )}
+
+        <div className="ml-auto flex items-center gap-3">
+          {result.insights && (
+            <span className="text-[10px] font-medium text-green-700 dark:text-green-400 bg-green-500/10 rounded px-2 py-1">
+              Analysis ready
+            </span>
+          )}
           <button
             onClick={toggleAssist}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors border ${
+            className={`text-xs font-medium px-3 py-1.5 rounded border transition-all ${
               assistOn
-                ? "bg-blue-500/10 border-blue-500/30 text-blue-600 dark:text-blue-400"
-                : "border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                ? "bg-foreground text-background border-foreground"
+                : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
             }`}
           >
             ✦ Assist
@@ -96,21 +106,22 @@ export default function DashboardPage() {
           <NotebookExportButton result={result} />
           <ThemeToggle />
         </div>
-      </header>
+      </nav>
 
-      {/* ── 3-column body ── */}
-      <div className="grid grid-cols-1 md:grid-cols-[260px_1fr_260px] gap-4 p-4 items-start max-w-screen-2xl mx-auto">
+      {/* ── Body ── */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[200px_1fr_220px] divide-x divide-border/50">
 
-        {/* Left: dataset summary */}
-        <aside className="space-y-4">
+        {/* ── Left sidebar — dataset numbers ── */}
+        <aside className="hidden lg:block p-6 space-y-6">
           <ErrorBoundary label="Dataset summary">
             <DatasetSummaryCard result={result} />
           </ErrorBoundary>
         </aside>
 
-        {/* Center: insights + graph + charts */}
-        <main className="space-y-6 min-w-0">
-          {/* Data preview table — collapsed by default */}
+        {/* ── Center — insights + charts ── */}
+        <main className="min-w-0 p-6 lg:p-8 space-y-8">
+
+          {/* Data preview */}
           <ErrorBoundary label="Data preview">
             {result.preview_rows.length > 0 && result.profile && (
               <DataPreviewTable
@@ -121,60 +132,59 @@ export default function DashboardPage() {
             )}
           </ErrorBoundary>
 
+          {/* AI insights */}
           <ErrorBoundary label="AI insights">
             {result.insights ? (
-              <InsightPanel
-                insights={result.insights}
-                modelScores={result.model_scores}
-              />
+              <InsightPanel insights={result.insights} modelScores={result.model_scores} />
             ) : (
-              <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                No AI insights available — ensure the backend agentic reasoning
-                step completed successfully.
+              <div className="rounded border border-dashed border-border/60 p-10 text-center text-xs text-muted-foreground">
+                No AI insights — check the backend logs.
               </div>
             )}
           </ErrorBoundary>
 
-          {/* Multicollinearity clusters */}
+          {/* Multicollinearity */}
           <ErrorBoundary label="Multicollinearity">
             {result.graph && <MulticollinearityPanel graph={result.graph} />}
           </ErrorBoundary>
 
-          {/* Feature graph — hidden on mobile */}
+          {/* Feature graph */}
           <div className="hidden md:block">
             <ErrorBoundary label="Feature graph">
               <FeatureGraphView result={result} />
             </ErrorBoundary>
           </div>
 
+          {/* Correlation */}
           <ErrorBoundary label="Correlation chart">
             {result.profile && <CorrelationPanel result={result} />}
           </ErrorBoundary>
 
+          {/* Distributions */}
           <ErrorBoundary label="Distribution charts">
             {result.profile && <DistributionChart result={result} />}
           </ErrorBoundary>
 
+          {/* Risk heatmap */}
           <ErrorBoundary label="Risk heatmap">
             {result.insights && <RiskHeatmap insights={result.insights} />}
           </ErrorBoundary>
         </main>
 
-        {/* Right: supplementary info */}
-        <aside className="space-y-4">
+        {/* ── Right sidebar — spotlight stats ── */}
+        <aside className="hidden lg:block p-6">
           <ErrorBoundary label="Profile summary">
             <ProfileSummaryAside result={result} />
           </ErrorBoundary>
         </aside>
       </div>
 
-      {/* Floating chat drawer */}
       <ChatDrawer result={result} />
     </div>
   );
 }
 
-// ── Right-column supplementary aside ──────────────────────────────────────────
+// ── Right sidebar ─────────────────────────────────────────────────────────────
 
 function ProfileSummaryAside({ result }: { result: AnalyzeResponse }) {
   const profile = result.profile;
@@ -190,53 +200,82 @@ function ProfileSummaryAside({ result }: { result: AnalyzeResponse }) {
     .sort((a, b) => Math.abs(b.skew ?? 0) - Math.abs(a.skew ?? 0))
     .slice(0, 6);
 
+  const modelScores = result.model_scores ?? [];
+
   return (
-    <div className="space-y-4">
-      {/* Missingness spotlight */}
-      {highMissing.length > 0 && (
-        <div className="rounded-lg border border-border bg-card p-3 space-y-2 transition-shadow hover:shadow-sm">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-            High missingness
+    <div className="space-y-8">
+
+      {/* Model scores */}
+      {modelScores.length > 0 && (
+        <section>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+            Model scores
           </p>
-          {highMissing.map((c) => (
-            <div key={c.name} className="flex items-center justify-between gap-2">
-              <span className="text-xs truncate max-w-[120px]" title={c.name}>
-                {c.name}
-              </span>
-              <span
-                className={`text-xs font-mono font-medium ${
-                  c.missing_pct > 30
-                    ? "text-destructive"
-                    : c.missing_pct > 10
-                    ? "text-yellow-600 dark:text-yellow-400"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {c.missing_pct.toFixed(1)}%
-              </span>
-            </div>
-          ))}
-        </div>
+          <div className="space-y-2.5">
+            {modelScores.map((m) => {
+              const primary = Object.entries(m.metrics)[0];
+              return (
+                <div key={m.model_name} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-foreground truncate">{m.model_name}</span>
+                    {primary && !m.error && (
+                      <span className="text-xs font-mono font-semibold text-foreground shrink-0">
+                        {(primary[1] * 100).toFixed(0)}%
+                      </span>
+                    )}
+                    {m.error && <span className="text-[10px] text-muted-foreground">—</span>}
+                  </div>
+                  {!m.error && primary && (
+                    <div className="h-0.5 w-full bg-border rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-foreground/70 rounded-full transition-all duration-700"
+                        style={{ width: `${Math.max(0, Math.min(100, primary[1] * 100))}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
-      {/* Skewness spotlight */}
+      {/* Missing */}
+      {highMissing.length > 0 && (
+        <section>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+            High missingness
+          </p>
+          <div className="space-y-2">
+            {highMissing.map((c) => (
+              <div key={c.name} className="flex items-center justify-between gap-2">
+                <span className="text-xs text-foreground/80 truncate">{c.name}</span>
+                <span className={`text-xs font-mono ${c.missing_pct > 30 ? "text-red-500" : "text-muted-foreground"}`}>
+                  {c.missing_pct.toFixed(1)}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Skewness */}
       {highSkew.length > 0 && (
-        <div className="rounded-lg border border-border bg-card p-3 space-y-2 transition-shadow hover:shadow-sm">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+        <section>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
             High skewness
           </p>
-          {highSkew.map((c) => (
-            <div key={c.name} className="flex items-center justify-between gap-2">
-              <span className="text-xs truncate max-w-[120px]" title={c.name}>
-                {c.name}
-              </span>
-              <span className="text-xs font-mono font-medium text-muted-foreground">
-                {(c.skew ?? 0) > 0 ? "+" : ""}
-                {(c.skew ?? 0).toFixed(2)}
-              </span>
-            </div>
-          ))}
-        </div>
+          <div className="space-y-2">
+            {highSkew.map((c) => (
+              <div key={c.name} className="flex items-center justify-between gap-2">
+                <span className="text-xs text-foreground/80 truncate">{c.name}</span>
+                <span className="text-xs font-mono text-muted-foreground">
+                  {(c.skew ?? 0) > 0 ? "+" : ""}{(c.skew ?? 0).toFixed(2)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );
@@ -246,35 +285,27 @@ function ProfileSummaryAside({ result }: { result: AnalyzeResponse }) {
 
 function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b bg-card px-4 py-2.5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-7 w-28" />
-          <div className="h-4 w-px bg-border" />
-          <Skeleton className="h-4 w-40" />
+    <div className="min-h-screen bg-background flex flex-col">
+      <nav className="flex items-center gap-4 px-8 py-4 border-b border-border/60">
+        <Skeleton className="h-4 w-16" />
+        <Skeleton className="h-4 w-4" />
+        <Skeleton className="h-4 w-32" />
+        <div className="ml-auto flex gap-3">
+          <Skeleton className="h-7 w-24 rounded" />
+          <Skeleton className="h-7 w-7 rounded" />
         </div>
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-8 w-36 rounded-md" />
-          <Skeleton className="h-8 w-8 rounded-md" />
-        </div>
-      </header>
-      <div className="grid grid-cols-1 md:grid-cols-[260px_1fr_260px] gap-4 p-4 items-start max-w-screen-2xl mx-auto">
-        <aside>
+      </nav>
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[200px_1fr_220px] divide-x divide-border/50">
+        <aside className="hidden lg:block p-6">
           <DatasetSummaryCardSkeleton />
         </aside>
-        <main className="space-y-6">
+        <main className="p-8 space-y-8">
           <InsightPanelSkeleton />
-          <Skeleton className="hidden md:block h-[500px] w-full rounded-lg" />
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-36 w-full rounded-lg" />
-            ))}
-          </div>
-          <Skeleton className="h-48 w-full rounded-lg" />
+          <Skeleton className="h-[400px] w-full rounded" />
         </main>
-        <aside className="space-y-4">
-          <Skeleton className="h-40 w-full rounded-lg" />
-          <Skeleton className="h-32 w-full rounded-lg" />
+        <aside className="hidden lg:block p-6 space-y-4">
+          <Skeleton className="h-4 w-20" />
+          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full" />)}
         </aside>
       </div>
     </div>
