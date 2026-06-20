@@ -1,6 +1,7 @@
 """POST /analyze — streaming SSE analysis pipeline."""
 
 import asyncio
+import json
 import math
 from typing import Annotated, AsyncGenerator, Optional
 
@@ -30,7 +31,6 @@ def _sse(step: str, message: str, data: str | None = None) -> str:
 
 
 def _json_str(s: str) -> str:
-    import json
     return json.dumps(s)
 
 
@@ -42,10 +42,6 @@ async def _stream(
     pre_sampled: bool,
 ) -> AsyncGenerator[str, None]:
     """Async generator that runs each analysis step and yields SSE events."""
-
-    def run_sync(fn, *args, **kwargs):
-        return fn(*args, **kwargs)
-
     try:
         # Step 1 — semantic scanning
         yield _sse("scanning", "Labeling columns with Claude Haiku...")
@@ -105,7 +101,6 @@ async def _stream(
 
     except Exception as exc:
         logger.error("Stream analysis failed", error=str(exc))
-        import json
         yield f'data: {{"step":"error","message":{json.dumps(str(exc))}}}\n\n'
 
 
@@ -182,6 +177,5 @@ async def analyze(
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
-            "Access-Control-Allow-Origin": "*",
         },
     )
