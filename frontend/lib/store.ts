@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { normalizeResponse } from "./normalize";
 import type {
   AnalyzeResponse,
   ChatMessage,
@@ -38,7 +39,7 @@ export const useAppStore = create<AppStore>((set) => ({
   uploadStep: "idle",
 
   setResult: (result, sessionId) =>
-    set({ result, sessionId, uploadStep: "done" }),
+    set({ result: normalizeResponse(result), sessionId, uploadStep: "done" }),
 
   setUploadStep: (step) => set({ uploadStep: step }),
 

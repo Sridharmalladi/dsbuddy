@@ -1,8 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
-import { Button } from "@/components/ui/button";
-
 export default function DashboardError({
   error,
   reset,
@@ -10,24 +7,55 @@ export default function DashboardError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  useEffect(() => {
-    console.error("Dashboard render error:", error);
-  }, [error]);
-
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-6 p-8 bg-background">
-      <div className="space-y-2 text-center">
-        <h2 className="text-xl font-semibold text-destructive">Dashboard crashed</h2>
-        <p className="text-sm text-muted-foreground max-w-md">
-          A component threw an error during render. The message below shows the exact cause.
-        </p>
-      </div>
-      <pre className="text-xs bg-muted border border-border rounded-lg p-4 max-w-2xl w-full overflow-auto whitespace-pre-wrap text-left font-mono">
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "2rem",
+        fontFamily: "ui-monospace, monospace",
+        background: "var(--background, #fff)",
+        color: "var(--foreground, #000)",
+      }}
+    >
+      <h2 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#dc2626", marginBottom: "0.5rem" }}>
+        Dashboard crashed — copy the error below and send it
+      </h2>
+      <pre
+        style={{
+          background: "#f3f4f6",
+          border: "1px solid #e5e7eb",
+          borderRadius: "8px",
+          padding: "1rem",
+          maxWidth: "720px",
+          width: "100%",
+          overflow: "auto",
+          whiteSpace: "pre-wrap",
+          fontSize: "0.7rem",
+          marginBottom: "1rem",
+        }}
+      >
         {error.message}
         {"\n\n"}
         {error.stack}
       </pre>
-      <Button onClick={reset} variant="outline">Try again</Button>
+      <button
+        onClick={reset}
+        style={{
+          padding: "0.5rem 1.25rem",
+          background: "#111827",
+          color: "#fff",
+          border: "none",
+          borderRadius: "6px",
+          cursor: "pointer",
+          fontSize: "0.85rem",
+        }}
+      >
+        Try again
+      </button>
     </div>
   );
 }

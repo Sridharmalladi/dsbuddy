@@ -145,7 +145,7 @@ export function DistributionChart({ result }: DistributionChartProps) {
 
   // Pick top 6 by mutual info score, or fall back to first 6 profiled columns
   const rankedNames = result.profile.mutual_info.length > 0
-    ? result.profile.mutual_info
+    ? [...result.profile.mutual_info]
         .sort((a, b) => b.score - a.score)
         .slice(0, 6)
         .map((m) => m.column)

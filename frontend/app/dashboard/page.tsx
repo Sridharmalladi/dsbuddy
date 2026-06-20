@@ -14,6 +14,7 @@ import {
   InsightPanelSkeleton,
 } from "@/components/dashboard/InsightPanel";
 import { NotebookExportButton } from "@/components/dashboard/NotebookExportButton";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -88,35 +89,49 @@ export default function DashboardPage() {
 
         {/* Left: dataset summary */}
         <aside className="space-y-4">
-          <DatasetSummaryCard result={result} />
+          <ErrorBoundary label="Dataset summary">
+            <DatasetSummaryCard result={result} />
+          </ErrorBoundary>
         </aside>
 
         {/* Center: insights + graph + charts */}
         <main className="space-y-6 min-w-0">
-          {result.insights ? (
-            <InsightPanel insights={result.insights} />
-          ) : (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No AI insights available — ensure the backend agentic reasoning
-              step completed successfully.
-            </div>
-          )}
+          <ErrorBoundary label="AI insights">
+            {result.insights ? (
+              <InsightPanel insights={result.insights} />
+            ) : (
+              <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                No AI insights available — ensure the backend agentic reasoning
+                step completed successfully.
+              </div>
+            )}
+          </ErrorBoundary>
 
-          {/* Feature graph — hidden on mobile (too small to be useful) */}
+          {/* Feature graph — hidden on mobile */}
           <div className="hidden md:block">
-            <FeatureGraphView result={result} />
+            <ErrorBoundary label="Feature graph">
+              <FeatureGraphView result={result} />
+            </ErrorBoundary>
           </div>
 
-          {result.profile && <CorrelationPanel result={result} />}
+          <ErrorBoundary label="Correlation chart">
+            {result.profile && <CorrelationPanel result={result} />}
+          </ErrorBoundary>
 
-          {result.profile && <DistributionChart result={result} />}
+          <ErrorBoundary label="Distribution charts">
+            {result.profile && <DistributionChart result={result} />}
+          </ErrorBoundary>
 
-          {result.insights && <RiskHeatmap insights={result.insights} />}
+          <ErrorBoundary label="Risk heatmap">
+            {result.insights && <RiskHeatmap insights={result.insights} />}
+          </ErrorBoundary>
         </main>
 
         {/* Right: supplementary info */}
         <aside className="space-y-4">
-          <ProfileSummaryAside result={result} />
+          <ErrorBoundary label="Profile summary">
+            <ProfileSummaryAside result={result} />
+          </ErrorBoundary>
         </aside>
       </div>
 
