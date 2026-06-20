@@ -15,6 +15,7 @@ import {
 import { FeatureGraphView } from "@/components/dashboard/FeatureGraphView";
 import { DistributionChart } from "@/components/dashboard/DistributionChart";
 import { RiskHeatmap } from "@/components/dashboard/RiskHeatmap";
+import { CorrelationPanel } from "@/components/dashboard/CorrelationPanel";
 import { ChatDrawer } from "@/components/dashboard/ChatDrawer";
 import { NotebookExportButton } from "@/components/dashboard/NotebookExportButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -85,6 +86,8 @@ export default function DashboardPage() {
           <div className="hidden md:block">
             <FeatureGraphView result={result} />
           </div>
+
+          {result.profile && <CorrelationPanel result={result} />}
 
           {result.profile && <DistributionChart result={result} />}
 
