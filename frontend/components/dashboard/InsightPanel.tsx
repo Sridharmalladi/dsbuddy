@@ -33,9 +33,9 @@ function InsightsSection({ items }: { items: Insight[] }) {
               <span className="text-xs font-medium capitalize">
                 {item.type.replace(/_/g, " ")}
               </span>
-              {item.columns.length > 0 && (
+              {(item.columns ?? []).length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-0.5">
-                  {item.columns.map((col) => (
+                  {(item.columns ?? []).map((col) => (
                     <Badge
                       key={col}
                       variant="outline"
@@ -68,9 +68,9 @@ function RecommendationsSection({ items }: { items: Recommendation[] }) {
             <span className="text-xs font-medium capitalize">
               {rec.category.replace(/_/g, " ")}
             </span>
-            {rec.columns.length > 0 && (
+            {(rec.columns ?? []).length > 0 && (
               <div className="flex flex-wrap gap-1 justify-end">
-                {rec.columns.map((col) => (
+                {(rec.columns ?? []).map((col) => (
                   <Badge
                     key={col}
                     variant="outline"

@@ -96,7 +96,7 @@ class Insight(BaseModel):
 
     type: str  # e.g. leakage_risk | multicollinearity | imbalance | high_missingness | outliers | skew
     severity: Literal["high", "medium", "low"]
-    columns: list[str]
+    columns: list[str] = Field(default_factory=list)
     message: str
 
 
@@ -105,7 +105,7 @@ class Recommendation(BaseModel):
 
     category: str  # preprocessing | feature_engineering | modeling | data_quality
     action: str
-    columns: list[str]
+    columns: list[str] = Field(default_factory=list)
     rationale: str
 
 
