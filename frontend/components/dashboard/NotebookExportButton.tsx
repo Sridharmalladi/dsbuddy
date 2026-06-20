@@ -3,7 +3,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { generateNotebook, ApiError } from "@/lib/api";
-import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { DownloadIcon, LoaderIcon } from "lucide-react";
 import type { AnalyzeResponse } from "@/lib/types";
@@ -24,14 +23,12 @@ interface NotebookExportButtonProps {
 }
 
 export function NotebookExportButton({ result }: NotebookExportButtonProps) {
-  const sessionId = useAppStore((s) => s.sessionId);
-
   const mutation = useMutation({
     mutationFn: () =>
       generateNotebook({
-        session_id: sessionId ?? "default",
-        summary: result.insights?.summary ?? `Analysis of ${result.file_info.filename}`,
-        insights: result.insights,
+        context_summary: result.insights?.summary ?? `Analysis of ${result.file_info.filename}`,
+        context_insights: result.insights ? JSON.stringify(result.insights) : null,
+        filename_hint: result.file_info.filename.replace(/\.[^.]+$/, ""),
       }),
 
     onSuccess: (blob) => {

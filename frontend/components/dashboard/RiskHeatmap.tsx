@@ -3,18 +3,17 @@
 import { useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import type { InsightSection, RiskSeverity } from "@/lib/types";
+import type { AgenticInsights, RiskSeverity } from "@/lib/types";
 
 // ── Severity → cell colour ─────────────────────────────────────────────────────
 
 const CELL_STYLES: Record<RiskSeverity, string> = {
-  critical: "bg-red-500 text-white dark:bg-red-600",
   high: "bg-orange-400 text-white dark:bg-orange-500",
   medium: "bg-yellow-300 text-yellow-900 dark:bg-yellow-500 dark:text-white",
   low: "bg-green-200 text-green-900 dark:bg-green-700 dark:text-white",
 };
 
-const SEVERITY_ORDER: RiskSeverity[] = ["critical", "high", "medium", "low"];
+const SEVERITY_ORDER: RiskSeverity[] = ["high", "medium", "low"];
 
 function dominantSeverity(severities: RiskSeverity[]): RiskSeverity {
   for (const s of SEVERITY_ORDER) {
@@ -36,7 +35,7 @@ interface HeatmapMatrix {
   cells: Record<string, Record<string, HeatCell>>;
 }
 
-function buildMatrix(insights: InsightSection): HeatmapMatrix {
+function buildMatrix(insights: AgenticInsights): HeatmapMatrix {
   // feature → riskType → { severities, descriptions }
   const raw: Record<string, Record<string, { severities: RiskSeverity[]; descs: string[] }>> = {};
 
@@ -48,14 +47,14 @@ function buildMatrix(insights: InsightSection): HeatmapMatrix {
     raw[col][riskType].descs.push(desc);
   }
 
-  for (const item of insights.risk_items) {
-    if (item.column) add(item.column, item.risk_type, item.severity, item.description);
+  for (const item of insights.insights) {
+    const label = item.type.replace(/_/g, " ");
+    if (item.columns.length > 0) {
+      for (const col of item.columns) add(col, label, item.severity, item.message);
+    }
   }
-  for (const issue of insights.data_quality_issues) {
-    add(issue.column, issue.issue_type || "Quality", issue.severity, issue.description);
-  }
-  for (const w of insights.leakage_warnings) {
-    add(w.column, "Leakage", w.severity, w.reason);
+  for (const col of insights.leakage_risk_columns) {
+    add(col, "leakage risk", "high", "Potential target leakage detected");
   }
 
   const features = Object.keys(raw);
@@ -93,7 +92,7 @@ interface TooltipState {
 // ── Main component ─────────────────────────────────────────────────────────────
 
 interface RiskHeatmapProps {
-  insights: InsightSection;
+  insights: AgenticInsights;
 }
 
 export function RiskHeatmap({ insights }: RiskHeatmapProps) {

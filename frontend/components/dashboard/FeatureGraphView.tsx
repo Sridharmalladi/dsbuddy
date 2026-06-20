@@ -50,9 +50,12 @@ interface NodeDetailPanelProps {
 }
 
 function NodeDetailPanel({ name, result, onClose }: NodeDetailPanelProps) {
-  const graphNode = result.graph?.nodes.find((n) => n.name === name);
   const profileCol = result.profile?.columns.find((c) => c.name === name);
   const semanticLabel = result.semantic_labels?.[name] ?? null;
+  const miScores = result.profile?.mutual_info ?? [];
+  const maxMI = miScores.length > 0 ? Math.max(...miScores.map((m) => m.score)) : 1;
+  const rawMI = miScores.find((m) => m.column === name)?.score ?? null;
+  const importance = rawMI !== null && maxMI > 0 ? rawMI / maxMI : null;
 
   return (
     <Card className="w-64 shadow-lg">
@@ -70,7 +73,7 @@ function NodeDetailPanel({ name, result, onClose }: NodeDetailPanelProps) {
             <XIcon className="h-3 w-3" />
           </Button>
         </div>
-        {semanticLabel && semanticLabel !== "UNKNOWN" && (
+        {semanticLabel && semanticLabel !== "unknown" && (
           <Badge variant="secondary" className="text-[9px] w-fit mt-1">
             {semanticLabel}
           </Badge>
@@ -78,11 +81,11 @@ function NodeDetailPanel({ name, result, onClose }: NodeDetailPanelProps) {
       </CardHeader>
 
       <CardContent className="px-3 pb-3 space-y-2">
-        {graphNode && (
+        {importance !== null && (
           <div className="flex justify-between text-xs">
             <span className="text-muted-foreground">Importance</span>
             <span className="font-medium">
-              {(graphNode.importance * 100).toFixed(1)}%
+              {(importance * 100).toFixed(1)}%
             </span>
           </div>
         )}
@@ -193,17 +196,26 @@ export function FeatureGraphView({ result }: FeatureGraphViewProps) {
     const { nodes: graphNodes, edges: graphEdges } = result.graph;
     const positions = circularLayout(graphNodes.length);
 
-    const flowNodes: Node<FeatureNodeData>[] = graphNodes.map((n, i) => ({
-      id: n.id,
-      type: "feature",
-      position: positions[i],
-      data: {
-        name: n.name,
-        importance: n.importance,
-        semantic_label: n.semantic_label,
-      },
-      selected: n.name === selectedFeature,
-    }));
+    // Normalise MI scores 0–1 for importance; target column may not have MI
+    const miScores = result.profile?.mutual_info ?? [];
+    const maxMI = miScores.length > 0 ? Math.max(...miScores.map((m) => m.score)) : 1;
+
+    // graphNodes is string[] — each element is a column name
+    const flowNodes: Node<FeatureNodeData>[] = graphNodes.map((name, i) => {
+      const rawMI = miScores.find((m) => m.column === name)?.score ?? 0;
+      const importance = maxMI > 0 ? rawMI / maxMI : 0;
+      return {
+        id: name,
+        type: "feature",
+        position: positions[i],
+        data: {
+          name,
+          importance,
+          semantic_label: result.semantic_labels?.[name] ?? null,
+        },
+        selected: name === selectedFeature,
+      };
+    });
 
     const flowEdges: Edge[] = graphEdges.map((e) => {
       const absWeight = Math.abs(e.weight);

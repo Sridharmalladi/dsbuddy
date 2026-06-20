@@ -1,22 +1,24 @@
 // TypeScript interfaces mirroring backend Pydantic v2 models exactly.
-// Update this file whenever backend/app/models/responses.py or requests.py changes.
 
 // ── Enums ─────────────────────────────────────────────────────────────────────
 
 export type ProblemType = "classification" | "regression" | "clustering" | "unknown";
 
+// Matches the labels the semantic scanner actually returns (lowercase)
 export type SemanticLabel =
-  | "ID"
-  | "DATE"
-  | "TARGET"
-  | "LEAKAGE"
-  | "CATEGORICAL"
-  | "NUMERIC"
-  | "TEXT"
-  | "BINARY"
-  | "UNKNOWN";
+  | "age"
+  | "monetary_amount"
+  | "identifier"
+  | "date"
+  | "category"
+  | "boolean"
+  | "free_text"
+  | "geographic"
+  | "percentage"
+  | "score"
+  | "unknown";
 
-export type RiskSeverity = "low" | "medium" | "high" | "critical";
+export type RiskSeverity = "low" | "medium" | "high";
 
 // ── File / Upload ──────────────────────────────────────────────────────────────
 
@@ -73,13 +75,7 @@ export interface DataProfile {
 
 // ── Graph Builder ──────────────────────────────────────────────────────────────
 
-export interface GraphNode {
-  id: string;
-  name: string;
-  importance: number;
-  semantic_label: SemanticLabel | null;
-}
-
+// Backend returns nodes as plain strings (column names), not objects
 export interface GraphEdge {
   source: string;
   target: string;
@@ -87,62 +83,39 @@ export interface GraphEdge {
   edge_type: "correlation" | "mutual_info";
 }
 
+export interface MulticollinearityCluster {
+  columns: string[];
+  max_correlation: number;
+}
+
 export interface FeatureGraph {
-  nodes: GraphNode[];
+  nodes: string[];
   edges: GraphEdge[];
-  multicollinearity_clusters: string[][];
+  multicollinearity_clusters: MulticollinearityCluster[];
 }
 
-// ── Semantic Scanner ───────────────────────────────────────────────────────────
+// ── Agentic Insights ───────────────────────────────────────────────────────────
 
-export type SemanticLabels = Record<string, SemanticLabel>;
-
-// ── Agentic Insights (8 sections) ─────────────────────────────────────────────
-
-export interface DataQualityIssue {
-  column: string;
-  issue_type: string;
+export interface Insight {
+  type: string;
   severity: RiskSeverity;
-  description: string;
-  recommendation: string;
+  columns: string[];
+  message: string;
 }
 
-export interface FeatureEngineeringIdea {
-  name: string;
-  description: string;
-  confidence: number;
-  columns_involved: string[];
-}
-
-export interface LeakageWarning {
-  column: string;
-  reason: string;
-  severity: RiskSeverity;
-}
-
-export interface ModelingRecommendation {
-  model_type: string;
+export interface Recommendation {
+  category: string;
+  action: string;
+  columns: string[];
   rationale: string;
-  preprocessing_steps: string[];
 }
 
-export interface RiskItem {
-  risk_type: string;
-  column: string | null;
-  severity: RiskSeverity;
-  description: string;
-}
-
-export interface InsightSection {
+export interface AgenticInsights {
   summary: string;
-  data_quality_issues: DataQualityIssue[];
-  feature_engineering_ideas: FeatureEngineeringIdea[];
-  leakage_warnings: LeakageWarning[];
-  modeling_recommendations: ModelingRecommendation[];
-  class_imbalance_notes: string[];
-  outlier_notes: string[];
-  missing_data_strategy: string[];
-  risk_items: RiskItem[];
+  insights: Insight[];
+  recommendations: Recommendation[];
+  suggested_models: string[];
+  leakage_risk_columns: string[];
 }
 
 // ── Top-level Analyze Response ─────────────────────────────────────────────────
@@ -151,8 +124,8 @@ export interface AnalyzeResponse {
   file_info: FileInfo;
   profile: DataProfile | null;
   graph: FeatureGraph | null;
-  semantic_labels: SemanticLabels | null;
-  insights: InsightSection | null;
+  semantic_labels: Record<string, string> | null;
+  insights: AgenticInsights | null;
 }
 
 // ── Chat ───────────────────────────────────────────────────────────────────────
@@ -161,6 +134,7 @@ export interface ChatRequest {
   session_id: string;
   question: string;
   context_summary: string;
+  context_insights?: string;
 }
 
 export interface ChatResponse {
@@ -176,9 +150,9 @@ export interface ChatMessage {
 // ── Notebook Export ────────────────────────────────────────────────────────────
 
 export interface NotebookRequest {
-  session_id: string;
-  summary: string;
-  insights: InsightSection | null;
+  context_summary: string;
+  context_insights: string | null;
+  filename_hint?: string;
 }
 
 // ── Health ─────────────────────────────────────────────────────────────────────

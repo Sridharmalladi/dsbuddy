@@ -16,11 +16,6 @@ const SEVERITY_CONFIG: Record<RiskSeverity, { label: string; className: string }
   high: {
     label: "High",
     className:
-      "border-orange-200 bg-orange-50 text-orange-800 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-800",
-  },
-  critical: {
-    label: "Critical",
-    className:
       "border-red-200 bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800",
   },
 };

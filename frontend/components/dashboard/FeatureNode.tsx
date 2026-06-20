@@ -4,12 +4,10 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/lib/store";
-import type { SemanticLabel } from "@/lib/types";
-
 export type FeatureNodeData = {
   name: string;
   importance: number;
-  semantic_label: SemanticLabel | null;
+  semantic_label: string | null;
 };
 
 const IMPORTANCE_STYLES = {
@@ -18,12 +16,19 @@ const IMPORTANCE_STYLES = {
   low: "bg-muted border-border text-muted-foreground",
 };
 
-const SEMANTIC_BADGE_STYLES: Partial<Record<SemanticLabel, string>> = {
-  LEAKAGE: "bg-red-100 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-400",
-  ID: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-900/30 dark:text-purple-400",
-  DATE: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-400",
-  TARGET: "bg-green-100 text-green-800 border-green-300 dark:bg-green-900/30 dark:text-green-400",
+// Lowercase labels the semantic scanner actually returns
+const SEMANTIC_BADGE_STYLES: Record<string, string> = {
+  leakage: "bg-red-100 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-400",
+  identifier: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-900/30 dark:text-purple-400",
+  date: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-400",
+  age: "bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-900/30 dark:text-orange-400",
+  monetary_amount: "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/30 dark:text-emerald-400",
+  geographic: "bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-900/30 dark:text-teal-400",
+  percentage: "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-900/30 dark:text-cyan-400",
 };
+
+// Labels that add no visual signal — suppress the badge
+const SILENT_LABELS = new Set(["unknown", "category", "score", "boolean", "free_text"]);
 
 function importanceTier(score: number): keyof typeof IMPORTANCE_STYLES {
   if (score > 0.6) return "high";
@@ -34,11 +39,7 @@ function importanceTier(score: number): keyof typeof IMPORTANCE_STYLES {
 export function FeatureNode({ data, selected }: NodeProps & { data: FeatureNodeData }) {
   const setSelectedFeature = useAppStore((s) => s.setSelectedFeature);
   const tier = importanceTier(data.importance);
-  const showBadge =
-    data.semantic_label !== null &&
-    data.semantic_label !== "UNKNOWN" &&
-    data.semantic_label !== "NUMERIC" &&
-    data.semantic_label !== "CATEGORICAL";
+  const showBadge = data.semantic_label !== null && !SILENT_LABELS.has(data.semantic_label);
 
   return (
     <div

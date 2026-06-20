@@ -11,15 +11,18 @@ import { QualityBadge, deriveQualityTier } from "./QualityBadge";
 import type { AnalyzeResponse } from "@/lib/types";
 
 const SEMANTIC_COLORS: Record<string, string> = {
-  ID: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/30 dark:text-purple-400",
-  DATE: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400",
-  TARGET: "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-400",
-  LEAKAGE: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-400",
-  CATEGORICAL: "bg-orange-100 text-orange-800 border-orange-200 dark:bg-orange-900/30 dark:text-orange-400",
-  NUMERIC: "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/30 dark:text-sky-400",
-  TEXT: "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-400",
-  BINARY: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-900/30 dark:text-teal-400",
-  UNKNOWN: "bg-muted text-muted-foreground",
+  identifier: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/30 dark:text-purple-400",
+  date: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400",
+  leakage: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-400",
+  category: "bg-orange-100 text-orange-800 border-orange-200 dark:bg-orange-900/30 dark:text-orange-400",
+  age: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400",
+  monetary_amount: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400",
+  free_text: "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-400",
+  boolean: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-900/30 dark:text-teal-400",
+  geographic: "bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-900/30 dark:text-cyan-400",
+  percentage: "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/30 dark:text-sky-400",
+  score: "bg-violet-100 text-violet-800 border-violet-200 dark:bg-violet-900/30 dark:text-violet-400",
+  unknown: "bg-muted text-muted-foreground",
 };
 
 function StatRow({
@@ -139,13 +142,13 @@ export function DatasetSummaryCard({ result }: DatasetSummaryCardProps) {
             </p>
             <div className="flex flex-wrap gap-1.5">
               {Object.entries(semantic_labels)
-                .filter(([, label]) => label !== "UNKNOWN")
+                .filter(([, label]) => label !== "unknown")
                 .map(([col, label]) => (
                   <Badge
                     key={col}
                     variant="outline"
                     className={`text-[10px] max-w-[120px] truncate ${
-                      SEMANTIC_COLORS[label] ?? SEMANTIC_COLORS.UNKNOWN
+                      SEMANTIC_COLORS[label] ?? SEMANTIC_COLORS.unknown
                     }`}
                     title={`${col}: ${label}`}
                   >
