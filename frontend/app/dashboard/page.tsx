@@ -1,0 +1,211 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useAppStore } from "@/lib/store";
+import {
+  DatasetSummaryCard,
+  DatasetSummaryCardSkeleton,
+} from "@/components/dashboard/DatasetSummaryCard";
+import {
+  InsightPanel,
+  InsightPanelSkeleton,
+} from "@/components/dashboard/InsightPanel";
+import { FeatureGraphView } from "@/components/dashboard/FeatureGraphView";
+import { DistributionChart } from "@/components/dashboard/DistributionChart";
+import { RiskHeatmap } from "@/components/dashboard/RiskHeatmap";
+import { ChatDrawer } from "@/components/dashboard/ChatDrawer";
+import { NotebookExportButton } from "@/components/dashboard/NotebookExportButton";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ArrowLeftIcon } from "lucide-react";
+import type { AnalyzeResponse } from "@/lib/types";
+
+export default function DashboardPage() {
+  const result = useAppStore((s) => s.result);
+  const router = useRouter();
+
+  // Wait one tick for hydration before redirecting — Zustand resets on hard refresh.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  useEffect(() => {
+    if (hydrated && !result) router.replace("/upload");
+  }, [hydrated, result, router]);
+
+  if (!hydrated || !result) return <DashboardSkeleton />;
+
+  return (
+    <div className="min-h-screen bg-background transition-colors duration-200">
+      {/* ── Top bar ── */}
+      <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-sm px-4 py-2.5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <Button variant="ghost" size="sm" asChild className="shrink-0">
+            <Link href="/upload">
+              <ArrowLeftIcon className="h-4 w-4 mr-1" />
+              <span className="hidden sm:inline">New analysis</span>
+            </Link>
+          </Button>
+          <Separator orientation="vertical" className="h-4 shrink-0" />
+          <h1
+            className="text-sm font-semibold truncate"
+            title={result.file_info.filename}
+          >
+            {result.file_info.filename}
+          </h1>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <NotebookExportButton result={result} />
+          <ThemeToggle />
+        </div>
+      </header>
+
+      {/* ── 3-column body ── */}
+      <div className="grid grid-cols-1 md:grid-cols-[260px_1fr_260px] gap-4 p-4 items-start max-w-screen-2xl mx-auto">
+
+        {/* Left: dataset summary */}
+        <aside className="space-y-4">
+          <DatasetSummaryCard result={result} />
+        </aside>
+
+        {/* Center: insights + graph + charts */}
+        <main className="space-y-6 min-w-0">
+          {result.insights ? (
+            <InsightPanel insights={result.insights} />
+          ) : (
+            <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+              No AI insights available — ensure the backend agentic reasoning
+              step completed successfully.
+            </div>
+          )}
+
+          {/* Feature graph — hidden on mobile (too small to be useful) */}
+          <div className="hidden md:block">
+            <FeatureGraphView result={result} />
+          </div>
+
+          {result.profile && <DistributionChart result={result} />}
+
+          {result.insights && <RiskHeatmap insights={result.insights} />}
+        </main>
+
+        {/* Right: supplementary info */}
+        <aside className="space-y-4">
+          <ProfileSummaryAside result={result} />
+        </aside>
+      </div>
+
+      {/* Floating chat drawer */}
+      <ChatDrawer result={result} />
+    </div>
+  );
+}
+
+// ── Right-column supplementary aside ──────────────────────────────────────────
+
+function ProfileSummaryAside({ result }: { result: AnalyzeResponse }) {
+  const profile = result.profile;
+  if (!profile) return null;
+
+  const highMissing = profile.columns
+    .filter((c) => c.missing_pct > 5)
+    .sort((a, b) => b.missing_pct - a.missing_pct)
+    .slice(0, 8);
+
+  const highSkew = profile.columns
+    .filter((c) => c.skew !== null && Math.abs(c.skew) > 1)
+    .sort((a, b) => Math.abs(b.skew ?? 0) - Math.abs(a.skew ?? 0))
+    .slice(0, 6);
+
+  return (
+    <div className="space-y-4">
+      {/* Missingness spotlight */}
+      {highMissing.length > 0 && (
+        <div className="rounded-lg border border-border bg-card p-3 space-y-2 transition-shadow hover:shadow-sm">
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+            High missingness
+          </p>
+          {highMissing.map((c) => (
+            <div key={c.name} className="flex items-center justify-between gap-2">
+              <span className="text-xs truncate max-w-[120px]" title={c.name}>
+                {c.name}
+              </span>
+              <span
+                className={`text-xs font-mono font-medium ${
+                  c.missing_pct > 30
+                    ? "text-destructive"
+                    : c.missing_pct > 10
+                    ? "text-yellow-600 dark:text-yellow-400"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {c.missing_pct.toFixed(1)}%
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Skewness spotlight */}
+      {highSkew.length > 0 && (
+        <div className="rounded-lg border border-border bg-card p-3 space-y-2 transition-shadow hover:shadow-sm">
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+            High skewness
+          </p>
+          {highSkew.map((c) => (
+            <div key={c.name} className="flex items-center justify-between gap-2">
+              <span className="text-xs truncate max-w-[120px]" title={c.name}>
+                {c.name}
+              </span>
+              <span className="text-xs font-mono font-medium text-muted-foreground">
+                {(c.skew ?? 0) > 0 ? "+" : ""}
+                {(c.skew ?? 0).toFixed(2)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Loading skeleton ──────────────────────────────────────────────────────────
+
+function DashboardSkeleton() {
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="sticky top-0 z-30 border-b bg-card px-4 py-2.5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-7 w-28" />
+          <div className="h-4 w-px bg-border" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-8 w-36 rounded-md" />
+          <Skeleton className="h-8 w-8 rounded-md" />
+        </div>
+      </header>
+      <div className="grid grid-cols-1 md:grid-cols-[260px_1fr_260px] gap-4 p-4 items-start max-w-screen-2xl mx-auto">
+        <aside>
+          <DatasetSummaryCardSkeleton />
+        </aside>
+        <main className="space-y-6">
+          <InsightPanelSkeleton />
+          <Skeleton className="hidden md:block h-[500px] w-full rounded-lg" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-36 w-full rounded-lg" />
+            ))}
+          </div>
+          <Skeleton className="h-48 w-full rounded-lg" />
+        </main>
+        <aside className="space-y-4">
+          <Skeleton className="h-40 w-full rounded-lg" />
+          <Skeleton className="h-32 w-full rounded-lg" />
+        </aside>
+      </div>
+    </div>
+  );
+}

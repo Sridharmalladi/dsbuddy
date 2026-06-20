@@ -1,0 +1,91 @@
+import type {
+  AnalyzeResponse,
+  ChatRequest,
+  ChatResponse,
+  HealthResponse,
+  NotebookRequest,
+  ProblemType,
+} from "./types";
+
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly where: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function handleResponse<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    let code = "UNKNOWN";
+    let where = "unknown";
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      code = body.code ?? code;
+      where = body.where ?? where;
+      message = body.error ?? message;
+    } catch {
+      // body is not JSON — keep defaults
+    }
+    throw new ApiError(res.status, code, message, where);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function checkHealth(): Promise<HealthResponse> {
+  const res = await fetch(`${BASE_URL}/health`);
+  return handleResponse<HealthResponse>(res);
+}
+
+export async function analyzeDataset(
+  file: File,
+  target_column: string,
+  problem_type: ProblemType,
+  domain?: string
+): Promise<AnalyzeResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("target_column", target_column);
+  form.append("problem_type", problem_type);
+  if (domain) form.append("domain", domain);
+
+  const res = await fetch(`${BASE_URL}/analyze`, {
+    method: "POST",
+    body: form,
+  });
+  return handleResponse<AnalyzeResponse>(res);
+}
+
+export async function sendChatMessage(
+  payload: ChatRequest
+): Promise<ChatResponse> {
+  const res = await fetch(`${BASE_URL}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<ChatResponse>(res);
+}
+
+export async function generateNotebook(
+  payload: NotebookRequest
+): Promise<Blob> {
+  const res = await fetch(`${BASE_URL}/generate-notebook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    await handleResponse<never>(res); // throws ApiError
+  }
+  return res.blob();
+}
+
+export { ApiError };
