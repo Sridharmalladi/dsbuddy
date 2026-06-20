@@ -71,6 +71,10 @@ export interface DataProfile {
   top_correlations: CorrelationEdge[];
   mutual_info: MutualInfoScore[];
   class_distribution: ClassDistribution | null;
+  duplicate_count: number;
+  duplicate_pct: number;
+  constant_columns: string[];
+  quasi_constant_columns: string[];
 }
 
 // ── Graph Builder ──────────────────────────────────────────────────────────────
@@ -118,6 +122,15 @@ export interface AgenticInsights {
   leakage_risk_columns: string[];
 }
 
+// ── Model Training ─────────────────────────────────────────────────────────────
+
+export interface ModelFitResult {
+  model_name: string;
+  metrics: Record<string, number>;
+  fit_time_seconds: number;
+  error: string | null;
+}
+
 // ── Top-level Analyze Response ─────────────────────────────────────────────────
 
 export interface AnalyzeResponse {
@@ -126,6 +139,8 @@ export interface AnalyzeResponse {
   graph: FeatureGraph | null;
   semantic_labels: Record<string, string> | null;
   insights: AgenticInsights | null;
+  model_scores: ModelFitResult[];
+  preview_rows: Record<string, unknown>[];
 }
 
 // ── Chat ───────────────────────────────────────────────────────────────────────
@@ -175,6 +190,8 @@ export type UploadStep =
   | "uploading"
   | "scanning"
   | "profiling"
+  | "graph"
+  | "training"
   | "reasoning"
   | "done"
   | "error";

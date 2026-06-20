@@ -63,6 +63,55 @@ export async function analyzeDataset(
   return handleResponse<AnalyzeResponse>(res);
 }
 
+export type StreamEvent =
+  | { step: "scanning" | "scanning_done" | "profiling" | "profiling_done" | "graph" | "graph_done" | "training" | "training_done" | "reasoning"; message: string }
+  | { step: "done"; message: string; data: AnalyzeResponse }
+  | { step: "error"; message: string };
+
+export async function* analyzeDatasetStream(
+  file: File,
+  target_column: string,
+  problem_type: ProblemType,
+  domain?: string
+): AsyncGenerator<StreamEvent> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("target_column", target_column);
+  form.append("problem_type", problem_type);
+  if (domain) form.append("domain", domain);
+
+  const res = await fetch(`${BASE_URL}/analyze`, { method: "POST", body: form });
+
+  if (!res.ok || !res.body) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      message = body.error ?? message;
+    } catch { /* ignore */ }
+    yield { step: "error", message };
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const parts = buf.split("\n\n");
+    buf = parts.pop() ?? "";
+    for (const part of parts) {
+      const line = part.trim();
+      if (!line.startsWith("data: ")) continue;
+      try {
+        yield JSON.parse(line.slice(6)) as StreamEvent;
+      } catch { /* malformed event, skip */ }
+    }
+  }
+}
+
 export async function sendChatMessage(
   payload: ChatRequest
 ): Promise<ChatResponse> {

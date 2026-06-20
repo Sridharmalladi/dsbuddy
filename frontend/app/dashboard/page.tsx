@@ -13,6 +13,8 @@ import {
   InsightPanel,
   InsightPanelSkeleton,
 } from "@/components/dashboard/InsightPanel";
+import { MulticollinearityPanel } from "@/components/dashboard/MulticollinearityPanel";
+import { DataPreviewTable } from "@/components/dashboard/DataPreviewTable";
 import { NotebookExportButton } from "@/components/dashboard/NotebookExportButton";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -20,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeftIcon } from "lucide-react";
+import { useAssist } from "@/lib/assist-context";
 import type { AnalyzeResponse } from "@/lib/types";
 
 // Browser-only components — dynamically imported with ssr:false to avoid
@@ -49,6 +52,7 @@ const ChatDrawer = dynamic(
 export default function DashboardPage() {
   const result = useAppStore((s) => s.result);
   const router = useRouter();
+  const { on: assistOn, toggle: toggleAssist } = useAssist();
 
   // Wait one tick for hydration before redirecting — Zustand resets on hard refresh.
   const [hydrated, setHydrated] = useState(false);
@@ -79,6 +83,16 @@ export default function DashboardPage() {
           </h1>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={toggleAssist}
+            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors border ${
+              assistOn
+                ? "bg-blue-500/10 border-blue-500/30 text-blue-600 dark:text-blue-400"
+                : "border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            }`}
+          >
+            ✦ Assist
+          </button>
           <NotebookExportButton result={result} />
           <ThemeToggle />
         </div>
@@ -96,15 +110,34 @@ export default function DashboardPage() {
 
         {/* Center: insights + graph + charts */}
         <main className="space-y-6 min-w-0">
+          {/* Data preview table — collapsed by default */}
+          <ErrorBoundary label="Data preview">
+            {result.preview_rows.length > 0 && result.profile && (
+              <DataPreviewTable
+                rows={result.preview_rows}
+                columns={result.profile.columns}
+                semanticLabels={result.semantic_labels}
+              />
+            )}
+          </ErrorBoundary>
+
           <ErrorBoundary label="AI insights">
             {result.insights ? (
-              <InsightPanel insights={result.insights} />
+              <InsightPanel
+                insights={result.insights}
+                modelScores={result.model_scores}
+              />
             ) : (
               <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
                 No AI insights available — ensure the backend agentic reasoning
                 step completed successfully.
               </div>
             )}
+          </ErrorBoundary>
+
+          {/* Multicollinearity clusters */}
+          <ErrorBoundary label="Multicollinearity">
+            {result.graph && <MulticollinearityPanel graph={result.graph} />}
           </ErrorBoundary>
 
           {/* Feature graph — hidden on mobile */}

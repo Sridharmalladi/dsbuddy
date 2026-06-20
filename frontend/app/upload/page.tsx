@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
-import { analyzeDataset, ApiError } from "@/lib/api";
+import { analyzeDatasetStream } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 import type { ProblemType, UploadStep } from "@/lib/types";
 import { DropZone } from "@/components/upload/DropZone";
@@ -30,6 +29,20 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AlertCircleIcon } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
+const SSE_STEP_MAP: Record<string, UploadStep> = {
+  scanning: "scanning",
+  scanning_done: "scanning",
+  profiling: "profiling",
+  profiling_done: "profiling",
+  graph: "graph",
+  graph_done: "graph",
+  training: "training",
+  training_done: "training",
+  reasoning: "reasoning",
+  done: "done",
+  error: "error",
+};
+
 const DOMAINS = [
   "Healthcare",
   "Finance",
@@ -49,14 +62,6 @@ const PROBLEM_TYPES: { value: ProblemType; label: string }[] = [
   { value: "unknown", label: "Unknown" },
 ];
 
-// Simulated step progression while the backend request is in-flight.
-const STEP_DELAYS: { step: UploadStep; delay: number }[] = [
-  { step: "uploading", delay: 0 },
-  { step: "scanning", delay: 1500 },
-  { step: "profiling", delay: 3500 },
-  { step: "reasoning", delay: 6000 },
-];
-
 export default function UploadPage() {
   const router = useRouter();
   const { setResult, setUploadStep, uploadStep } = useAppStore();
@@ -66,64 +71,57 @@ export default function UploadPage() {
   const [problemType, setProblemType] = useState<ProblemType>("classification");
   const [domain, setDomain] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isRunning, setIsRunning] = useState(false);
+  const [liveMessage, setLiveMessage] = useState<string>("");
 
-  const stepTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-
-  function clearStepTimers() {
-    stepTimersRef.current.forEach(clearTimeout);
-    stepTimersRef.current = [];
-  }
-
-  function startStepSimulation() {
-    clearStepTimers();
-    STEP_DELAYS.forEach(({ step, delay }) => {
-      const id = setTimeout(() => setUploadStep(step), delay);
-      stepTimersRef.current.push(id);
-    });
-  }
-
-  useEffect(() => () => clearStepTimers(), []);
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      analyzeDataset(file!, targetColumn, problemType, domain || undefined),
-
-    onMutate: () => {
+  const runAnalysis = useCallback(
+    async (f: File, target: string, ptype: ProblemType, dom: string) => {
+      setIsRunning(true);
       setErrorMessage(null);
-      startStepSimulation();
-    },
+      setLiveMessage("");
+      setUploadStep("uploading");
 
-    onSuccess: (data) => {
-      clearStepTimers();
-      // Use the filename as a simple session id until backend assigns one
-      const sessionId = `session_${Date.now()}`;
-      setResult(data, sessionId);
-      router.push("/dashboard");
-    },
-
-    onError: (err) => {
-      clearStepTimers();
-      setUploadStep("error");
-      if (err instanceof ApiError) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage("Something went wrong. Is the backend running?");
+      try {
+        for await (const event of analyzeDatasetStream(f, target, ptype, dom || undefined)) {
+          if (event.step === "done") {
+            setUploadStep("done");
+            const sessionId = `session_${Date.now()}`;
+            setResult(event.data, sessionId);
+            router.push("/dashboard");
+            return;
+          } else if (event.step === "error") {
+            setErrorMessage(event.message || "Analysis failed — check the backend logs.");
+            setUploadStep("error");
+            return;
+          } else {
+            const mapped = SSE_STEP_MAP[event.step] ?? "uploading";
+            setUploadStep(mapped);
+            setLiveMessage(event.message ?? "");
+          }
+        }
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Something went wrong. Is the backend running?"
+        );
+        setUploadStep("error");
+      } finally {
+        setIsRunning(false);
       }
     },
-  });
+    [router, setResult, setUploadStep]
+  );
 
-  const isRunning = mutation.isPending;
   const canSubmit = file !== null && targetColumn.trim() !== "" && !isRunning;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
-    mutation.mutate();
+    runAnalysis(file!, targetColumn, problemType, domain);
   }
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-background transition-colors duration-200">
-      {/* Theme toggle — top right */}
+      {/* Theme toggle */}
       <div className="fixed top-4 right-4">
         <ThemeToggle />
       </div>
@@ -212,9 +210,7 @@ export default function UploadPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="domain">
                   Domain{" "}
-                  <span className="text-muted-foreground text-xs">
-                    (optional)
-                  </span>
+                  <span className="text-muted-foreground text-xs">(optional)</span>
                 </Label>
                 <Select
                   value={domain}
@@ -234,10 +230,10 @@ export default function UploadPage() {
                 </Select>
               </div>
 
-              {/* Progress stepper */}
+              {/* Progress stepper — SSE-driven */}
               {uploadStep !== "idle" && uploadStep !== "error" && (
-                <div className="flex justify-center py-2">
-                  <ProgressStepper currentStep={uploadStep} />
+                <div className="py-2">
+                  <ProgressStepper currentStep={uploadStep} message={liveMessage} />
                 </div>
               )}
 

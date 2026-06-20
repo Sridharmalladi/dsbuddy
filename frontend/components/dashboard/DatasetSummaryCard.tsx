@@ -1,3 +1,6 @@
+"use client";
+
+import type { ReactNode } from "react";
 import {
   Card,
   CardContent,
@@ -8,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { QualityBadge, deriveQualityTier } from "./QualityBadge";
+import { Term } from "@/components/Term";
 import type { AnalyzeResponse } from "@/lib/types";
 
 const SEMANTIC_COLORS: Record<string, string> = {
@@ -29,8 +33,8 @@ function StatRow({
   label,
   value,
 }: {
-  label: string;
-  value: React.ReactNode;
+  label: ReactNode;
+  value: ReactNode;
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -84,8 +88,22 @@ export function DatasetSummaryCard({ result }: DatasetSummaryCardProps) {
           />
           {avgMissing !== null && (
             <StatRow
-              label="Avg missing"
-              value={`${avgMissing.toFixed(1)}%`}
+              label={<Term name="missing value">Avg missing</Term>}
+              value={
+                <span className={avgMissing > 20 ? "text-yellow-600 dark:text-yellow-400" : undefined}>
+                  {avgMissing.toFixed(1)}%
+                </span>
+              }
+            />
+          )}
+          {profile && profile.duplicate_count > 0 && (
+            <StatRow
+              label="Duplicate rows"
+              value={
+                <span className="text-yellow-600 dark:text-yellow-400">
+                  {profile.duplicate_count.toLocaleString()} ({profile.duplicate_pct.toFixed(1)}%)
+                </span>
+              }
             />
           )}
           {profile?.sampled && (
@@ -95,6 +113,43 @@ export function DatasetSummaryCard({ result }: DatasetSummaryCardProps) {
             />
           )}
         </div>
+
+        {/* Constant / near-constant columns */}
+        {profile && (profile.constant_columns.length > 0 || profile.quasi_constant_columns.length > 0) && (
+          <>
+            <Separator />
+            <div className="space-y-2">
+              {profile.constant_columns.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Constant columns
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {profile.constant_columns.map((col) => (
+                      <Badge key={col} variant="outline" className="font-mono text-[10px] bg-red-50 border-red-200 text-red-700 dark:bg-red-900/10 dark:text-red-400">
+                        {col}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {profile.quasi_constant_columns.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Near-constant (&lt;1% unique)
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {profile.quasi_constant_columns.map((col) => (
+                      <Badge key={col} variant="outline" className="font-mono text-[10px] bg-orange-50 border-orange-200 text-orange-700 dark:bg-orange-900/10 dark:text-orange-400">
+                        {col}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
         <Separator />
 

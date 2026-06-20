@@ -65,6 +65,10 @@ class DataProfile(BaseModel):
     top_correlations: list[CorrelationEdge]
     mutual_info: list[MutualInfoScore]
     class_distribution: Optional[ClassDistribution] = None
+    duplicate_count: int = 0
+    duplicate_pct: float = 0.0
+    constant_columns: list[str] = Field(default_factory=list)
+    quasi_constant_columns: list[str] = Field(default_factory=list)
 
 
 class GraphEdge(BaseModel):
@@ -134,6 +138,15 @@ class ChatResponse(BaseModel):
     session_id: str
 
 
+class ModelFitResult(BaseModel):
+    """Cross-validated score for one sklearn model."""
+
+    model_name: str
+    metrics: dict[str, float]
+    fit_time_seconds: float
+    error: Optional[str] = None
+
+
 class AnalyzeResponse(BaseModel):
     """Top-level response for POST /analyze (grows with each slice)."""
 
@@ -142,3 +155,5 @@ class AnalyzeResponse(BaseModel):
     profile: Optional[DataProfile] = None
     graph: Optional[FeatureGraph] = None
     insights: Optional[AgenticInsights] = None
+    model_scores: list[ModelFitResult] = Field(default_factory=list)
+    preview_rows: list[dict[str, object]] = Field(default_factory=list)

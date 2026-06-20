@@ -1,92 +1,122 @@
+"use client";
+
 import { CheckIcon, LoaderIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { UploadStep } from "@/lib/types";
 
-const STEPS: { key: UploadStep; label: string }[] = [
-  { key: "uploading", label: "Uploading" },
-  { key: "scanning", label: "Scanning" },
-  { key: "profiling", label: "Profiling" },
-  { key: "reasoning", label: "Reasoning" },
-  { key: "done", label: "Done" },
+const STEPS: { key: UploadStep; label: string; desc: string }[] = [
+  { key: "scanning",  label: "Labeling columns",   desc: "Semantic types" },
+  { key: "profiling", label: "Statistics",          desc: "200+ measures" },
+  { key: "graph",     label: "Feature graph",       desc: "Relationships" },
+  { key: "training",  label: "Training models",     desc: "Real CV scores" },
+  { key: "reasoning", label: "Claude reasoning",    desc: "AI insights" },
+  { key: "done",      label: "Done",                desc: "Ready" },
 ];
 
 const STEP_ORDER: UploadStep[] = [
   "uploading",
   "scanning",
   "profiling",
+  "graph",
+  "training",
   "reasoning",
   "done",
 ];
 
 function stepIndex(step: UploadStep): number {
-  return STEP_ORDER.indexOf(step);
+  const i = STEP_ORDER.indexOf(step);
+  return i === -1 ? 0 : i;
 }
 
 interface ProgressStepperProps {
   currentStep: UploadStep;
+  message?: string;
 }
 
-export function ProgressStepper({ currentStep }: ProgressStepperProps) {
+export function ProgressStepper({ currentStep, message }: ProgressStepperProps) {
   if (currentStep === "idle" || currentStep === "error") return null;
 
   const currentIdx = stepIndex(currentStep);
+  const isDone = currentStep === "done";
 
   return (
-    <div className="flex items-center gap-0">
-      {STEPS.map((step, idx) => {
-        const isDone = idx < currentIdx || currentStep === "done";
-        const isActive = idx === currentIdx && currentStep !== "done";
-        const isPending = idx > currentIdx;
+    <div className="w-full space-y-4">
+      {/* Steps list */}
+      <div className="space-y-2">
+        {STEPS.map((step, idx) => {
+          const stepIdx = idx + 1; // offset by 1 since STEP_ORDER[0]=uploading
+          const done = stepIdx < currentIdx || isDone;
+          const active = stepIdx === currentIdx && !isDone;
+          const pending = stepIdx > currentIdx && !isDone;
 
-        return (
-          <div key={step.key} className="flex items-center">
-            {/* Step circle */}
-            <div className="flex flex-col items-center gap-1">
+          return (
+            <div
+              key={step.key}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 transition-all duration-300",
+                done && "opacity-100",
+                active && "bg-blue-500/5 border border-blue-500/20",
+                pending && "opacity-40"
+              )}
+              style={{
+                animation: active ? "slideUp 0.3s ease-out" : undefined,
+              }}
+            >
+              {/* Icon */}
               <div
                 className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-medium transition-colors",
-                  isDone &&
-                    "border-primary bg-primary text-primary-foreground",
-                  isActive &&
-                    "border-primary bg-background text-primary",
-                  isPending &&
-                    "border-muted-foreground/30 bg-background text-muted-foreground/50"
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-500",
+                  done && "bg-green-500 text-white scale-110",
+                  active && "border-2 border-blue-500 bg-blue-500/10 text-blue-500",
+                  pending && "border-2 border-muted-foreground/20 text-muted-foreground/40"
                 )}
               >
-                {isDone ? (
-                  <CheckIcon className="h-3.5 w-3.5" />
-                ) : isActive ? (
-                  <LoaderIcon className="h-3.5 w-3.5 animate-spin" />
+                {done ? (
+                  <CheckIcon
+                    className="h-3 w-3"
+                    style={{ animation: done ? "checkIn 0.4s cubic-bezier(.17,.67,.5,1.5)" : undefined }}
+                  />
+                ) : active ? (
+                  <LoaderIcon className="h-3 w-3 animate-spin" />
                 ) : (
-                  idx + 1
+                  <span className="text-[9px] font-semibold">{idx + 1}</span>
                 )}
               </div>
-              <span
-                className={cn(
-                  "text-[10px] font-medium whitespace-nowrap",
-                  isDone && "text-primary",
-                  isActive && "text-primary",
-                  isPending && "text-muted-foreground/50"
-                )}
-              >
-                {step.label}
-              </span>
-            </div>
 
-            {/* Connector line (not after last) */}
-            {idx < STEPS.length - 1 && (
-              <div
-                className={cn(
-                  "h-0.5 w-8 sm:w-12 mx-1 mb-5 transition-colors",
-                  idx < currentIdx || currentStep === "done"
-                    ? "bg-primary"
-                    : "bg-muted-foreground/20"
-                )}
-              />
-            )}
-          </div>
-        );
-      })}
+              {/* Label */}
+              <div className="flex-1 min-w-0">
+                <p
+                  className={cn(
+                    "text-xs font-medium",
+                    done && "text-green-600 dark:text-green-400",
+                    active && "text-blue-600 dark:text-blue-400",
+                    pending && "text-muted-foreground"
+                  )}
+                >
+                  {step.label}
+                </p>
+                <p className="text-[10px] text-muted-foreground/60">{step.desc}</p>
+              </div>
+
+              {done && (
+                <span className="text-[10px] font-medium text-green-600 dark:text-green-400">
+                  done
+                </span>
+              )}
+              {active && (
+                <span className="text-[10px] text-blue-500 animate-pulse">running</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Live message */}
+      {message && !isDone && (
+        <p className="text-center text-[11px] text-muted-foreground animate-pulse">
+          {message}
+        </p>
+      )}
     </div>
   );
 }

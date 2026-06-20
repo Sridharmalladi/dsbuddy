@@ -20,6 +20,8 @@ from app.models.responses import (
     MutualInfoScore,
 )
 
+_QUASI_CONSTANT_THRESHOLD = 0.01  # < 1% unique values → quasi-constant
+
 # Ratio below which a classification target is flagged as imbalanced
 _IMBALANCE_THRESHOLD = 0.2
 
@@ -77,6 +79,14 @@ def profile(
     mi_scores = _mutual_info(df, target_column, resolved_type)
     class_dist = _class_distribution(df, target_column, resolved_type)
 
+    duplicate_count = int(df.is_duplicated().sum())
+    duplicate_pct = round(duplicate_count / df.height * 100, 2) if df.height > 0 else 0.0
+    constant_cols = [c for c in df.columns if df[c].n_unique() == 1]
+    quasi_cols = [
+        c for c in df.columns
+        if c not in constant_cols and df[c].n_unique() / df.height < _QUASI_CONSTANT_THRESHOLD
+    ]
+
     logger.info("Profiler complete", target=target_column)
     return DataProfile(
         sampled=sampled,
@@ -85,6 +95,10 @@ def profile(
         top_correlations=top_corr,
         mutual_info=mi_scores,
         class_distribution=class_dist,
+        duplicate_count=duplicate_count,
+        duplicate_pct=duplicate_pct,
+        constant_columns=constant_cols,
+        quasi_constant_columns=quasi_cols,
     )
 
 

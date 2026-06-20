@@ -54,6 +54,10 @@ export function normalizeResponse(raw: AnalyzeResponse): AnalyzeResponse {
             .filter((e) => e.correlation != null && e.correlation === e.correlation)
             .map((e) => ({ ...e, correlation: e.correlation })),
           mutual_info: raw.profile.mutual_info ?? [],
+          duplicate_count: raw.profile.duplicate_count ?? 0,
+          duplicate_pct: raw.profile.duplicate_pct ?? 0,
+          constant_columns: raw.profile.constant_columns ?? [],
+          quasi_constant_columns: raw.profile.quasi_constant_columns ?? [],
         }
       : null,
     graph: raw.graph
@@ -65,5 +69,7 @@ export function normalizeResponse(raw: AnalyzeResponse): AnalyzeResponse {
         }
       : null,
     semantic_labels: raw.semantic_labels ?? null,
+    model_scores: raw.model_scores ?? [],
+    preview_rows: raw.preview_rows ?? [],
   };
 }
