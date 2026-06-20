@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useAppStore } from "@/lib/store";
 import {
   DatasetSummaryCard,
@@ -12,11 +13,6 @@ import {
   InsightPanel,
   InsightPanelSkeleton,
 } from "@/components/dashboard/InsightPanel";
-import { FeatureGraphView } from "@/components/dashboard/FeatureGraphView";
-import { DistributionChart } from "@/components/dashboard/DistributionChart";
-import { RiskHeatmap } from "@/components/dashboard/RiskHeatmap";
-import { CorrelationPanel } from "@/components/dashboard/CorrelationPanel";
-import { ChatDrawer } from "@/components/dashboard/ChatDrawer";
 import { NotebookExportButton } from "@/components/dashboard/NotebookExportButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -24,6 +20,30 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeftIcon } from "lucide-react";
 import type { AnalyzeResponse } from "@/lib/types";
+
+// Browser-only components — dynamically imported with ssr:false to avoid
+// hydration crashes from ResizeObserver (@xyflow/react, recharts) and
+// fixed-position tooltips (RiskHeatmap, ChatDrawer).
+const FeatureGraphView = dynamic(
+  () => import("@/components/dashboard/FeatureGraphView").then((m) => ({ default: m.FeatureGraphView })),
+  { ssr: false, loading: () => <Skeleton className="h-[500px] w-full rounded-lg" /> }
+);
+const DistributionChart = dynamic(
+  () => import("@/components/dashboard/DistributionChart").then((m) => ({ default: m.DistributionChart })),
+  { ssr: false }
+);
+const CorrelationPanel = dynamic(
+  () => import("@/components/dashboard/CorrelationPanel").then((m) => ({ default: m.CorrelationPanel })),
+  { ssr: false }
+);
+const RiskHeatmap = dynamic(
+  () => import("@/components/dashboard/RiskHeatmap").then((m) => ({ default: m.RiskHeatmap })),
+  { ssr: false }
+);
+const ChatDrawer = dynamic(
+  () => import("@/components/dashboard/ChatDrawer").then((m) => ({ default: m.ChatDrawer })),
+  { ssr: false }
+);
 
 export default function DashboardPage() {
   const result = useAppStore((s) => s.result);
