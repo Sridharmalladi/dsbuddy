@@ -8,6 +8,7 @@ import { useAppStore } from "@/lib/store";
 import type { ProblemType, UploadStep } from "@/lib/types";
 import { DropZone } from "@/components/upload/DropZone";
 import { ProgressStepper } from "@/components/upload/ProgressStepper";
+import { SampleDatasets } from "@/components/upload/SampleDatasets";
 import {
   Card,
   CardContent,
@@ -153,6 +154,19 @@ export default function UploadPage() {
                 onFileClear={() => setFile(null)}
                 disabled={isRunning}
               />
+
+              {/* Sample datasets */}
+              {!file && (
+                <SampleDatasets
+                  disabled={isRunning}
+                  onSelect={(sampleFile, targetCol, probType, dom) => {
+                    setFile(sampleFile);
+                    setTargetColumn(targetCol);
+                    setProblemType(probType);
+                    setDomain(dom);
+                  }}
+                />
+              )}
 
               {/* Target column */}
               <div className="space-y-1.5">
