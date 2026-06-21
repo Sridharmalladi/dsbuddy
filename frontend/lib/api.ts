@@ -1,7 +1,6 @@
 import type {
   AnalyzeResponse,
   ChatRequest,
-  ChatResponse,
   HealthResponse,
   NotebookRequest,
   ProblemType,
@@ -112,15 +111,43 @@ export async function* analyzeDatasetStream(
   }
 }
 
-export async function sendChatMessage(
+export type ChatStreamEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; remaining: number }
+  | { type: "error"; message: string };
+
+export async function* sendChatMessageStream(
   payload: ChatRequest
-): Promise<ChatResponse> {
-  const res = await fetch(`${BASE_URL}/chat`, {
+): AsyncGenerator<ChatStreamEvent> {
+  const res = await fetch(`${BASE_URL}/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  return handleResponse<ChatResponse>(res);
+
+  if (!res.ok || !res.body) {
+    let message = `HTTP ${res.status}`;
+    try { const b = await res.json(); message = b.detail?.error ?? message; } catch { /* ignore */ }
+    yield { type: "error", message };
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const parts = buf.split("\n\n");
+    buf = parts.pop() ?? "";
+    for (const part of parts) {
+      const line = part.trim();
+      if (!line.startsWith("data: ")) continue;
+      try { yield JSON.parse(line.slice(6)) as ChatStreamEvent; } catch { /* skip */ }
+    }
+  }
 }
 
 export async function generateNotebook(

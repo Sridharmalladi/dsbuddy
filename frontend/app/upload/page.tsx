@@ -30,9 +30,9 @@ const PROBLEM_TYPES: { value: ProblemType; label: string }[] = [
 ];
 
 const SAMPLES = [
-  { id: "titanic", name: "Titanic Survival", tag: "Classification", filename: "titanic.csv", target: "survived", type: "classification" as ProblemType, domain: "Other" },
-  { id: "house",   name: "House Prices",     tag: "Regression",     filename: "house_prices.csv", target: "price", type: "regression" as ProblemType, domain: "Real Estate" },
-  { id: "churn",   name: "Customer Churn",   tag: "Classification", filename: "customer_churn.csv", target: "churn", type: "classification" as ProblemType, domain: "E-commerce" },
+  { id: "spotify", name: "Spotify Tracks 2024",      tag: "Classification", filename: "spotify_tracks_2024.csv",    target: "hit",       type: "classification" as ProblemType, domain: "Music" },
+  { id: "nba",     name: "NBA Player Stats 2023-24", tag: "Regression",     filename: "nba_stats_2024.csv",          target: "salary_millions", type: "regression" as ProblemType,     domain: "Sports" },
+  { id: "mh",      name: "Mental Health in Tech",    tag: "Classification", filename: "mental_health_tech_2023.csv", target: "treatment", type: "classification" as ProblemType, domain: "Healthcare" },
 ];
 
 export default function UploadPage() {
