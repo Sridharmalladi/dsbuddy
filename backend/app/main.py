@@ -10,7 +10,6 @@ from loguru import logger
 
 from app.api.routes import analyze as analyze_router
 from app.api.routes import chat as chat_router
-from app.api.routes import notebook as notebook_router
 from app.core import errors as error_handlers
 from app.core.config import settings
 from app.core.logging import configure_logging
@@ -46,7 +45,6 @@ app.add_middleware(
 
 app.include_router(analyze_router.router)
 app.include_router(chat_router.router)
-app.include_router(notebook_router.router)
 
 
 @app.middleware("http")

@@ -162,13 +162,6 @@ export interface ChatMessage {
   content: string;
 }
 
-// ── Notebook Export ────────────────────────────────────────────────────────────
-
-export interface NotebookRequest {
-  context_summary: string;
-  context_insights: string | null;
-  filename_hint?: string;
-}
 
 // ── Health ─────────────────────────────────────────────────────────────────────
 

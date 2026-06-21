@@ -2,7 +2,6 @@ import type {
   AnalyzeResponse,
   ChatRequest,
   HealthResponse,
-  NotebookRequest,
   ProblemType,
 } from "./types";
 
@@ -150,18 +149,5 @@ export async function* sendChatMessageStream(
   }
 }
 
-export async function generateNotebook(
-  payload: NotebookRequest
-): Promise<Blob> {
-  const res = await fetch(`${BASE_URL}/generate-notebook`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    await handleResponse<never>(res); // throws ApiError
-  }
-  return res.blob();
-}
 
 export { ApiError };

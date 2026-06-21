@@ -16,7 +16,6 @@ import {
 } from "@/components/dashboard/InsightPanel";
 import { MulticollinearityPanel } from "@/components/dashboard/MulticollinearityPanel";
 import { DataPreviewTable } from "@/components/dashboard/DataPreviewTable";
-import { NotebookExportButton } from "@/components/dashboard/NotebookExportButton";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -105,7 +104,6 @@ export default function DashboardPage() {
           >
             ✦ Assist
           </button>
-          <NotebookExportButton result={result} />
           <ThemeToggle />
         </div>
       </nav>
