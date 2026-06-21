@@ -114,7 +114,7 @@ export default function UploadPage() {
       {/* ── Nav ── */}
       <nav className="flex items-center justify-between px-8 py-5 border-b border-border/60">
         <div className="flex items-center gap-2">
-          <Image src="/logo.png" alt="dsbuddy logo" width={28} height={28} className="rounded-md" />
+          <Image src="/logo.png" alt="" width={22} height={22} className="rounded" />
           <span className="text-sm font-semibold tracking-tight text-foreground/80">dsbuddy</span>
         </div>
         <div className="flex items-center gap-3">

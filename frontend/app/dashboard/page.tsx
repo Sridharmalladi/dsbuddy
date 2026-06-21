@@ -69,7 +69,7 @@ export default function DashboardPage() {
           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeftIcon className="h-3 w-3" />
-          <Image src="/logo.png" alt="dsbuddy" width={20} height={20} className="rounded" />
+          <Image src="/logo.png" alt="" width={18} height={18} className="rounded" />
           dsbuddy
         </Link>
 
