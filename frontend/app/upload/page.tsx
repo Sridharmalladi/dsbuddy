@@ -10,6 +10,7 @@ import { ProgressStepper } from "@/components/upload/ProgressStepper";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
+import Image from "next/image";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 
@@ -112,7 +113,10 @@ export default function UploadPage() {
 
       {/* ── Nav ── */}
       <nav className="flex items-center justify-between px-8 py-5 border-b border-border/60">
-        <span className="text-sm font-semibold tracking-tight text-foreground/80">dsbuddy</span>
+        <div className="flex items-center gap-2">
+          <Image src="/logo.png" alt="dsbuddy logo" width={28} height={28} className="rounded-md" />
+          <span className="text-sm font-semibold tracking-tight text-foreground/80">dsbuddy</span>
+        </div>
         <div className="flex items-center gap-3">
           <ThemeToggle />
           <button

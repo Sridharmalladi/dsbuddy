@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import dynamic from "next/dynamic";
 import { useAppStore } from "@/lib/store";
 import {
@@ -69,6 +70,7 @@ export default function DashboardPage() {
           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeftIcon className="h-3 w-3" />
+          <Image src="/logo.png" alt="dsbuddy" width={20} height={20} className="rounded" />
           dsbuddy
         </Link>
 
