@@ -108,7 +108,6 @@ docker compose up --build
 | `REDIS_URL` | No | Redis connection string. Falls back to in-memory if not set |
 | `DEBUG` | No | Set `true` for verbose logging |
 
-> **Never commit `.env`** — it is in `.gitignore`. Use `.env.example` as the template.
 
 ### Frontend (`.env.local` or Vercel dashboard)
 
