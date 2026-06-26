@@ -5,11 +5,11 @@ import { cn } from "@/lib/utils";
 import type { UploadStep } from "@/lib/types";
 
 const STEPS: { key: UploadStep; label: string; desc: string }[] = [
-  { key: "scanning",  label: "Labeling columns",   desc: "Semantic types" },
-  { key: "profiling", label: "Statistics",          desc: "200+ measures" },
-  { key: "graph",     label: "Feature graph",       desc: "Relationships" },
-  { key: "training",  label: "Training models",     desc: "Real CV scores" },
-  { key: "reasoning", label: "Claude reasoning",    desc: "AI insights" },
+  { key: "scanning",  label: "Column labeling",     desc: "Claude identifies semantic types" },
+  { key: "profiling", label: "Statistical profile", desc: "Mean, std, skew, outliers, missingness" },
+  { key: "graph",     label: "Feature graph",       desc: "Correlations + mutual information" },
+  { key: "training",  label: "Baseline models",     desc: "3-fold CV — logistic reg, RF, GBM" },
+  { key: "reasoning", label: "AI analysis",         desc: "Claude reads the profile, writes findings" },
   { key: "done",      label: "Done",                desc: "Ready" },
 ];
 

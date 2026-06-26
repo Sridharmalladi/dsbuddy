@@ -133,25 +133,52 @@ export default function UploadPage() {
 
         {/* Left — hero */}
         <div className="lg:w-[52%] flex flex-col justify-center px-10 py-16 lg:px-16 lg:py-20 border-r border-border/50">
-          <h1 className="text-5xl lg:text-6xl font-bold leading-[1.08] tracking-tight text-foreground mb-6">
-            Your data has<br />a story.<br />
-            <span className="text-foreground/50">Let&apos;s read it<br />together.</span>
+          <h1 className="text-4xl lg:text-5xl font-bold leading-[1.1] tracking-tight text-foreground mb-4">
+            Dataset analysis,<br />
+            <span className="text-foreground/45">automated.</span>
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-sm">
-            Drop a CSV and get back something worth reading — field summaries, real risk flags, trained models, and a clear view of what matters before you touch any code.
+            Upload a CSV, XLSX, or Parquet file. Get a statistical profile, trained baseline models, and data quality findings — generated automatically from your data.
           </p>
 
-          {/* Stats row */}
-          <div className="mt-16 flex items-center gap-10 border-t border-border/60 pt-8">
+          {/* Pipeline breakdown */}
+          <div className="mt-12 space-y-1">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+              What happens
+            </p>
             {[
-              { n: "200+", label: "statistics" },
-              { n: "< 10s", label: "turnaround" },
-              { n: "2 LLM passes", label: "per upload" },
-              { n: "Zero setup", label: "needed" },
-            ].map(({ n, label }) => (
-              <div key={n}>
-                <p className="text-sm font-semibold text-foreground">{n}</p>
-                <p className="text-xs text-muted-foreground">{label}</p>
+              {
+                n: "01",
+                label: "Column labeling",
+                desc: "Claude identifies each column's semantic type — age, monetary, identifier, date, category…",
+              },
+              {
+                n: "02",
+                label: "Statistical profile",
+                desc: "Mean, std, quartiles, skewness, outliers, missingness, and mutual information per column.",
+              },
+              {
+                n: "03",
+                label: "Feature graph",
+                desc: "Pearson correlation + mutual information network across all numeric features.",
+              },
+              {
+                n: "04",
+                label: "Baseline models",
+                desc: "Logistic regression, random forest, and gradient boosting trained with 3-fold cross-validation.",
+              },
+              {
+                n: "05",
+                label: "AI analysis",
+                desc: "Claude reads the full profile and writes findings, data risks, and actionable recommendations.",
+              },
+            ].map(({ n, label, desc }) => (
+              <div key={n} className="flex gap-3.5 py-2.5 border-b border-border/40 last:border-0">
+                <span className="text-[10px] font-mono text-muted-foreground/40 mt-0.5 shrink-0 w-5">{n}</span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">{label}</p>
+                  <p className="text-[11px] text-muted-foreground/70 mt-0.5 leading-relaxed">{desc}</p>
+                </div>
               </div>
             ))}
           </div>

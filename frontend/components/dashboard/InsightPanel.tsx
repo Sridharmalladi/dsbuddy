@@ -46,10 +46,15 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
               <span className="text-xs font-medium text-foreground">{m.model_name}</span>
               <div className="flex items-center gap-3 shrink-0">
                 {m.error ? (
-                  <span className="text-[10px] text-muted-foreground">{m.error}</span>
+                  <span className="text-[10px] text-destructive/70">failed</span>
                 ) : primaryVal != null ? (
-                  <span className="font-mono text-xs font-semibold text-foreground">
-                    {(primaryVal * 100).toFixed(1)}%
+                  <span className="flex items-center gap-1.5">
+                    {primaryKey && (
+                      <span className="text-[9px] uppercase tracking-wide text-muted-foreground/60">{primaryKey}</span>
+                    )}
+                    <span className="font-mono text-xs font-semibold text-foreground">
+                      {(primaryVal * 100).toFixed(1)}%
+                    </span>
                   </span>
                 ) : null}
                 <span className="text-[10px] text-muted-foreground">{m.fit_time_seconds}s</span>
@@ -168,8 +173,11 @@ export function InsightPanel({ insights, modelScores = [] }: InsightPanelProps) 
       {/* Model scores */}
       {modelScores.length > 0 && (
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-            Model scores — <Term name="cross-validation">3-fold CV</Term>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">
+            Baseline models
+          </p>
+          <p className="text-[11px] text-muted-foreground/60 mb-3">
+            <Term name="cross-validation">3-fold cross-validation</Term> · logistic regression, random forest, gradient boosting · click a row to see all metrics
           </p>
           <ModelScoresPanel scores={modelScores} />
         </div>

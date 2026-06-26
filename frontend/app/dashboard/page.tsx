@@ -90,8 +90,8 @@ export default function DashboardPage() {
 
         <div className="ml-auto flex items-center gap-3">
           {result.insights && (
-            <span className="text-[10px] font-medium text-green-700 dark:text-green-400 bg-green-500/10 rounded px-2 py-1">
-              Analysis ready
+            <span className="text-[10px] text-muted-foreground">
+              Analysis complete
             </span>
           )}
           <button
@@ -102,7 +102,7 @@ export default function DashboardPage() {
                 : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
             }`}
           >
-            ✦ Assist
+            Chat
           </button>
           <ThemeToggle />
         </div>
@@ -209,29 +209,36 @@ function ProfileSummaryAside({ result }: { result: AnalyzeResponse }) {
       {modelScores.length > 0 && (
         <section>
           <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-            Model scores
+            Baseline models · 3-fold CV
           </p>
           <div className="space-y-2.5">
             {modelScores.map((m) => {
-              const primary = Object.entries(m.metrics)[0];
+              const primaryEntry = Object.entries(m.metrics)[0];
+              const metricName = primaryEntry?.[0];
+              const metricVal = primaryEntry?.[1];
               return (
                 <div key={m.model_name} className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-foreground truncate">{m.model_name}</span>
-                    {primary && !m.error && (
+                    {metricVal != null && !m.error && (
                       <span className="text-xs font-mono font-semibold text-foreground shrink-0">
-                        {(primary[1] * 100).toFixed(0)}%
+                        {(metricVal * 100).toFixed(1)}%
                       </span>
                     )}
-                    {m.error && <span className="text-[10px] text-muted-foreground">—</span>}
+                    {m.error && <span className="text-[10px] text-destructive/70">failed</span>}
                   </div>
-                  {!m.error && primary && (
-                    <div className="h-0.5 w-full bg-border rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-foreground/70 rounded-full transition-all duration-700"
-                        style={{ width: `${Math.max(0, Math.min(100, primary[1] * 100))}%` }}
-                      />
-                    </div>
+                  {!m.error && metricVal != null && (
+                    <>
+                      <div className="h-0.5 w-full bg-border rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-foreground/70 rounded-full transition-all duration-700"
+                          style={{ width: `${Math.max(0, Math.min(100, metricVal * 100))}%` }}
+                        />
+                      </div>
+                      {metricName && (
+                        <p className="text-[9px] text-muted-foreground/60 uppercase tracking-wide">{metricName}</p>
+                      )}
+                    </>
                   )}
                 </div>
               );
