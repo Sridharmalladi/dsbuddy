@@ -177,7 +177,7 @@ export function InsightPanel({ insights, modelScores = [] }: InsightPanelProps) 
             Baseline models
           </p>
           <p className="text-[11px] text-muted-foreground/60 mb-3">
-            <Term name="cross-validation">3-fold cross-validation</Term> · logistic regression, random forest, gradient boosting · click a row to see all metrics
+            <Term name="cross-validation">3-fold CV</Term> · click a row for all metrics
           </p>
           <ModelScoresPanel scores={modelScores} />
         </div>

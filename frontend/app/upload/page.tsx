@@ -138,7 +138,7 @@ export default function UploadPage() {
             <span className="text-foreground/45">automated.</span>
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-sm">
-            Upload a CSV, XLSX, or Parquet file. Get a statistical profile, trained baseline models, and data quality findings — generated automatically from your data.
+            Upload a CSV, XLSX, or Parquet file. Get a full statistical profile, trained baseline models, and data quality findings — no code needed.
           </p>
 
           {/* Pipeline breakdown */}
@@ -155,22 +155,22 @@ export default function UploadPage() {
               {
                 n: "02",
                 label: "Statistical profile",
-                desc: "Mean, std, quartiles, skewness, outliers, missingness, and mutual information per column.",
+                desc: "Mean, std, quartiles, skew, outliers, missing values, mutual info — per column.",
               },
               {
                 n: "03",
                 label: "Feature graph",
-                desc: "Pearson correlation + mutual information network across all numeric features.",
+                desc: "Pearson correlation + mutual information across all numeric features.",
               },
               {
                 n: "04",
                 label: "Baseline models",
-                desc: "Logistic regression, random forest, and gradient boosting trained with 3-fold cross-validation.",
+                desc: "Logistic regression, random forest, gradient boosting — 3-fold CV each.",
               },
               {
                 n: "05",
                 label: "AI analysis",
-                desc: "Claude reads the full profile and writes findings, data risks, and actionable recommendations.",
+                desc: "Claude goes through the profile and flags issues, risks, and what to fix.",
               },
             ].map(({ n, label, desc }) => (
               <div key={n} className="flex gap-3.5 py-2.5 border-b border-border/40 last:border-0">
