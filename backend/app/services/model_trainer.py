@@ -250,7 +250,7 @@ def _build_preprocessor(col_indices: dict[str, list[int]]) -> ColumnTransformer:
             "cat_ord",
             Pipeline([
                 ("impute", SimpleImputer(strategy="most_frequent")),
-                ("encode", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1.0)),
+                ("encode", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)),
             ]),
             col_indices["high_card"],
         ))
