@@ -6,13 +6,15 @@ import math
 from typing import Annotated, AsyncGenerator, Optional
 
 import anthropic
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
+from app.core.auth import get_current_user
 from app.core.config import settings
 from app.models.requests import ProblemType
 from app.models.responses import AnalyzeResponse, FileInfo
+from app.services import analyses_repo
 from app.services import graph_builder as graph_svc
 from app.services import llm_client
 from app.services import profiler as profiler_svc
@@ -40,6 +42,8 @@ async def _stream(
     target_column: str,
     problem_type: ProblemType,
     pre_sampled: bool,
+    user_id: str = "",
+    domain: Optional[str] = None,
 ) -> AsyncGenerator[str, None]:
     """Async generator that runs each analysis step and yields SSE events."""
     try:
@@ -97,7 +101,18 @@ async def _stream(
             preview_rows=preview_rows,
         )
 
-        yield _sse("done", "Analysis complete", data=result.model_dump_json())
+        # Persist to Supabase — non-blocking, failure won't break the response
+        analysis_id = ""
+        if user_id:
+            analysis_id = await asyncio.to_thread(
+                analyses_repo.save_analysis_with_meta,
+                user_id, result, target_column, problem_type.value, domain,
+            )
+
+        # Embed analysis_id in the done payload so frontend can reference it
+        result_dict = json.loads(result.model_dump_json())
+        result_dict["analysis_id"] = analysis_id
+        yield _sse("done", "Analysis complete", data=json.dumps(result_dict))
 
     except Exception as exc:
         logger.error("Stream analysis failed", error=str(exc))
@@ -124,6 +139,7 @@ async def analyze(
     target_column: Annotated[str, Form(description="Name of the prediction target column")],
     problem_type: Annotated[ProblemType, Form()] = ProblemType.unknown,
     domain: Annotated[Optional[str], Form(description="Optional domain hint")] = None,
+    user_id: str = Depends(get_current_user),
 ) -> StreamingResponse:
     logger.info(
         "Analyze request received",
@@ -172,7 +188,7 @@ async def analyze(
     )
 
     return StreamingResponse(
-        _stream(df, file_info, target_column, problem_type, pre_sampled),
+        _stream(df, file_info, target_column, problem_type, pre_sampled, user_id=user_id, domain=domain),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

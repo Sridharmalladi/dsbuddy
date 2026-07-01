@@ -10,9 +10,11 @@ import { ProgressStepper } from "@/components/upload/ProgressStepper";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
-import Image from "next/image";
+import Link from "next/link";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { UserNav } from "@/components/UserNav";
 import { cn } from "@/lib/utils";
+import { Logo } from "@/components/Logo";
 
 const SSE_STEP_MAP: Record<string, UploadStep> = {
   scanning: "scanning", scanning_done: "scanning",
@@ -27,13 +29,36 @@ const PROBLEM_TYPES: { value: ProblemType; label: string }[] = [
   { value: "classification", label: "Classification" },
   { value: "regression", label: "Regression" },
   { value: "clustering", label: "Clustering" },
-  { value: "unknown", label: "Let it decide" },
+  { value: "unknown", label: "Auto-detect" },
+];
+
+const PIPELINE_STEPS = [
+  {
+    label: "Column labeling",
+    desc: "Claude identifies each column's semantic type — age, monetary, category, identifier, date…",
+  },
+  {
+    label: "Statistical profile",
+    desc: "Mean, std, quartiles, skew, outliers, missing values, mutual information — per column.",
+  },
+  {
+    label: "Feature graph",
+    desc: "Pearson correlation + mutual information across all numeric features.",
+  },
+  {
+    label: "Baseline models",
+    desc: "Logistic regression, random forest, gradient boosting — 3-fold cross-validation each.",
+  },
+  {
+    label: "AI analysis",
+    desc: "Claude reviews the profile and flags data quality issues, leakage risks, and what to fix.",
+  },
 ];
 
 const SAMPLES = [
-  { id: "spotify", name: "Spotify Tracks 2024",      tag: "Classification", filename: "spotify_tracks_2024.csv",    target: "hit",       type: "classification" as ProblemType, domain: "Music" },
-  { id: "nba",     name: "NBA Player Stats 2023-24", tag: "Regression",     filename: "nba_stats_2024.csv",          target: "salary_millions", type: "regression" as ProblemType,     domain: "Sports" },
-  { id: "mh",      name: "Mental Health in Tech",    tag: "Classification", filename: "mental_health_tech_2023.csv", target: "treatment", type: "classification" as ProblemType, domain: "Healthcare" },
+  { id: "spotify", name: "Spotify Tracks 2024",       tag: "Classification", filename: "spotify_tracks_2024.csv",    target: "hit",             type: "classification" as ProblemType, domain: "Music" },
+  { id: "nba",     name: "NBA Player Stats 2023–24",  tag: "Regression",     filename: "nba_stats_2024.csv",          target: "salary_millions", type: "regression"     as ProblemType, domain: "Sports" },
+  { id: "mh",      name: "Mental Health in Tech",     tag: "Classification", filename: "mental_health_tech_2023.csv", target: "treatment",       type: "classification" as ProblemType, domain: "Healthcare" },
 ];
 
 export default function UploadPage() {
@@ -109,86 +134,87 @@ export default function UploadPage() {
   const showProgress = uploadStep !== "idle" && uploadStep !== "error";
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-dvh bg-background flex flex-col">
 
       {/* ── Nav ── */}
-      <nav className="flex items-center justify-between px-8 py-5 border-b border-border/60">
+      <nav className="flex items-center justify-between px-6 sm:px-8 py-4 border-b border-border sticky top-0 z-30 bg-background/95 backdrop-blur-sm">
+        <Link href="/">
+          <Logo iconSize={20} />
+        </Link>
         <div className="flex items-center gap-2">
-          <Image src="/logo.png" alt="" width={22} height={22} className="rounded" />
-          <span className="text-sm font-semibold tracking-tight text-foreground/80">dsbuddy</span>
-        </div>
-        <div className="flex items-center gap-3">
           <ThemeToggle />
-          <button
-            onClick={() => document.getElementById("upload-form")?.scrollIntoView({ behavior: "smooth" })}
-            className="rounded-md bg-foreground px-4 py-1.5 text-xs font-medium text-background hover:opacity-80 transition-opacity"
+          <UserNav />
+          <a
+            href="#upload-form"
+            className="ml-1 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background hover:opacity-80 transition-opacity"
           >
             Get started
-          </button>
+          </a>
         </div>
       </nav>
 
-      {/* ── Main ── */}
+      {/* ── Body: two-column split ── */}
       <div className="flex-1 flex flex-col lg:flex-row">
 
-        {/* Left — hero */}
-        <div className="lg:w-[52%] flex flex-col justify-center px-10 py-16 lg:px-16 lg:py-20 border-r border-border/50">
-          <h1 className="text-4xl lg:text-5xl font-bold leading-[1.1] tracking-tight text-foreground mb-4">
-            Dataset analysis,<br />
-            <span className="text-foreground/45">automated.</span>
-          </h1>
-          <p className="text-sm text-muted-foreground leading-relaxed max-w-sm">
-            Upload a CSV, XLSX, or Parquet file. Get a full statistical profile, trained baseline models, and data quality findings — no code needed.
-          </p>
+        {/* ── Left — hero + pipeline ── */}
+        <div className="lg:w-[52%] flex flex-col justify-center px-8 py-16 lg:px-14 lg:py-20 lg:border-r border-border">
 
-          {/* Pipeline breakdown */}
-          <div className="mt-12 space-y-1">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-4">
-              What happens
+          <div className="animate-fade-in-up">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+              Dataset analysis
             </p>
-            {[
-              {
-                n: "01",
-                label: "Column labeling",
-                desc: "Claude identifies each column's semantic type — age, monetary, identifier, date, category…",
-              },
-              {
-                n: "02",
-                label: "Statistical profile",
-                desc: "Mean, std, quartiles, skew, outliers, missing values, mutual info — per column.",
-              },
-              {
-                n: "03",
-                label: "Feature graph",
-                desc: "Pearson correlation + mutual information across all numeric features.",
-              },
-              {
-                n: "04",
-                label: "Baseline models",
-                desc: "Logistic regression, random forest, gradient boosting — 3-fold CV each.",
-              },
-              {
-                n: "05",
-                label: "AI analysis",
-                desc: "Claude goes through the profile and flags issues, risks, and what to fix.",
-              },
-            ].map(({ n, label, desc }) => (
-              <div key={n} className="flex gap-3.5 py-2.5 border-b border-border/40 last:border-0">
-                <span className="text-[10px] font-mono text-muted-foreground/40 mt-0.5 shrink-0 w-5">{n}</span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-foreground">{label}</p>
-                  <p className="text-[11px] text-muted-foreground/70 mt-0.5 leading-relaxed">{desc}</p>
-                </div>
+            <h1 className="text-4xl sm:text-5xl font-bold leading-[1.08] tracking-tight text-foreground mb-5">
+              From raw CSV<br />
+              <span className="text-foreground/40">to clear insight.</span>
+            </h1>
+            <p className="text-base text-muted-foreground leading-relaxed max-w-md">
+              Upload a CSV, XLSX, or Parquet file. Get a full statistical profile, trained baseline models, and AI findings — no code required.
+            </p>
+          </div>
+
+          {/* Pipeline timeline — signature element */}
+          <div className="mt-12 animate-fade-in-up animation-delay-150">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-7">
+              What happens to your data
+            </p>
+            <div className="relative">
+              {/* Connecting line */}
+              <div className="absolute left-[8px] top-2 bottom-2 w-px bg-border" />
+
+              <div className="space-y-0">
+                {PIPELINE_STEPS.map((step, i) => (
+                  <div key={step.label} className="relative flex gap-5 pb-6 last:pb-0 group">
+                    {/* Step node */}
+                    <div className="relative z-10 mt-[3px] h-[18px] w-[18px] rounded-full border-2 border-border bg-background flex items-center justify-center shrink-0 transition-colors group-hover:border-foreground/30">
+                      <div className="h-[6px] w-[6px] rounded-full bg-border group-hover:bg-foreground/30 transition-colors" />
+                    </div>
+
+                    <div className="min-w-0 pb-0.5">
+                      <div className="flex items-baseline gap-2 mb-1">
+                        <span className="text-[10px] font-mono tabular-nums text-muted-foreground/40 shrink-0">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <p className="text-sm font-semibold text-foreground">{step.label}</p>
+                      </div>
+                      <p className="text-[13px] text-muted-foreground leading-relaxed">{step.desc}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
           </div>
         </div>
 
-        {/* Right — form */}
-        <div className="lg:w-[48%] flex flex-col justify-center px-8 py-12 lg:px-12" id="upload-form">
-          <form onSubmit={handleSubmit} className="space-y-5 max-w-md w-full mx-auto">
+        {/* ── Right — upload form ── */}
+        <div
+          id="upload-form"
+          className="lg:w-[48%] flex flex-col justify-center px-8 py-12 lg:px-12 bg-card/30"
+        >
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-5 max-w-md w-full mx-auto animate-fade-in-up animation-delay-200"
+          >
 
-            {/* Drop zone */}
             <DropZone
               file={file}
               onFileSelect={setFile}
@@ -196,9 +222,11 @@ export default function UploadPage() {
               disabled={isRunning}
             />
 
-            {/* Target column */}
             <div className="space-y-1.5">
-              <Label htmlFor="target" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              <Label
+                htmlFor="target"
+                className="text-xs font-medium text-muted-foreground uppercase tracking-wide"
+              >
                 Target column <span className="text-destructive">*</span>
               </Label>
               <Input
@@ -207,11 +235,13 @@ export default function UploadPage() {
                 value={targetColumn}
                 onChange={(e) => setTargetColumn(e.target.value)}
                 disabled={isRunning}
-                className="bg-card border-border/70 text-sm"
+                className="h-10 bg-background border-border focus-visible:ring-1 focus-visible:ring-ring"
               />
+              <p className="text-[11px] text-muted-foreground">
+                The column you want to predict or analyse.
+              </p>
             </div>
 
-            {/* Problem type */}
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Task type
@@ -224,7 +254,7 @@ export default function UploadPage() {
                     onClick={() => setProblemType(value)}
                     disabled={isRunning}
                     className={cn(
-                      "rounded px-3 py-1.5 text-xs font-medium transition-all border",
+                      "rounded-md px-3 py-1.5 text-xs font-medium transition-all border cursor-pointer",
                       problemType === value
                         ? "bg-foreground text-background border-foreground"
                         : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground bg-transparent"
@@ -236,26 +266,23 @@ export default function UploadPage() {
               </div>
             </div>
 
-            {/* Progress */}
             {showProgress && (
-              <div className="rounded-lg border border-border/60 bg-card p-4">
+              <div className="rounded-lg border border-border bg-background p-4 shadow-sm">
                 <ProgressStepper currentStep={uploadStep} message={liveMessage} />
               </div>
             )}
 
-            {/* Error */}
             {errorMessage && (
-              <div className="flex items-start gap-2 rounded border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                <AlertCircleIcon className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+              <div className="flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                <AlertCircleIcon className="h-4 w-4 mt-0.5 shrink-0" />
                 {errorMessage}
               </div>
             )}
 
-            {/* Submit */}
             <button
               type="submit"
               disabled={!canSubmit}
-              className="w-full rounded bg-foreground py-2.5 text-sm font-medium text-background hover:opacity-80 transition-opacity disabled:opacity-30 flex items-center justify-center gap-2"
+              className="w-full h-11 rounded-md bg-foreground text-sm font-semibold text-background hover:opacity-85 active:scale-[0.99] transition-all disabled:opacity-30 flex items-center justify-center gap-2 cursor-pointer"
             >
               {isRunning && <Loader2Icon className="h-4 w-4 animate-spin" />}
               {isRunning ? "Analysing…" : "Analyse dataset"}
@@ -264,11 +291,11 @@ export default function UploadPage() {
 
           {/* Sample datasets */}
           {!isRunning && !file && (
-            <div className="mt-8 max-w-md w-full mx-auto">
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-                Or start with a sample
+            <div className="mt-8 max-w-md w-full mx-auto animate-fade-in animation-delay-300">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+                Or try a sample
               </p>
-              <div className="flex gap-2 flex-wrap">
+              <div className="flex flex-col gap-2">
                 {SAMPLES.map((s) => (
                   <button
                     key={s.id}
@@ -276,17 +303,26 @@ export default function UploadPage() {
                     onClick={() => handleSampleClick(s)}
                     disabled={!!loadingSample || isRunning}
                     className={cn(
-                      "rounded border border-border bg-card px-3.5 py-2.5 text-left transition-all hover:border-foreground/30 hover:bg-secondary disabled:opacity-40",
-                      loadingSample === s.id && "opacity-50"
+                      "group flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 text-left transition-all hover:border-foreground/20 hover:shadow-sm active:scale-[0.99] disabled:opacity-40 cursor-pointer",
+                      loadingSample === s.id && "opacity-60"
                     )}
                   >
-                    <p className="text-xs font-semibold text-foreground leading-tight">{s.name}</p>
-                    <p className={cn(
-                      "mt-1 text-[10px] font-medium",
-                      s.type === "regression" ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
-                    )}>
-                      {s.tag}
-                    </p>
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{s.name}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Target: <code className="font-mono">{s.target}</code></p>
+                    </div>
+                    {loadingSample === s.id ? (
+                      <Loader2Icon className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                    ) : (
+                      <span className={cn(
+                        "text-[10px] font-semibold px-2 py-0.5 rounded-full border",
+                        s.type === "regression"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800"
+                          : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800"
+                      )}>
+                        {s.tag}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

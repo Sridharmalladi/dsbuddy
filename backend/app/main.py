@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from app.api.routes import analyze as analyze_router
+from app.api.routes import analyses as analyses_router
 from app.api.routes import chat as chat_router
 from app.core import errors as error_handlers
 from app.core.config import settings
@@ -44,6 +45,7 @@ app.add_middleware(
 )
 
 app.include_router(analyze_router.router)
+app.include_router(analyses_router.router)
 app.include_router(chat_router.router)
 
 

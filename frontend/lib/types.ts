@@ -141,6 +141,36 @@ export interface AnalyzeResponse {
   insights: AgenticInsights | null;
   model_scores: ModelFitResult[];
   preview_rows: Record<string, unknown>[];
+  // Populated by backend after saving to Supabase
+  analysis_id?: string;
+}
+
+// ── Auth ───────────────────────────────────────────────────────────────────────
+
+export interface AuthUser {
+  id: string;
+  email: string | undefined;
+}
+
+// ── History ────────────────────────────────────────────────────────────────────
+
+export interface HistoryAnalysis {
+  id: string;
+  filename: string;
+  target_column: string;
+  quality_score: "good" | "moderate" | "poor" | "unknown";
+  summary: string;
+  row_count: number;
+  column_count: number;
+  created_at: string;
+}
+
+export interface FullAnalysis extends HistoryAnalysis {
+  domain: string | null;
+  problem_type: string;
+  full_insights: AgenticInsights | null;
+  graph: FeatureGraph | null;
+  chat_history: ChatMessage[];
 }
 
 // ── Chat ───────────────────────────────────────────────────────────────────────
@@ -150,6 +180,7 @@ export interface ChatRequest {
   question: string;
   context_summary: string;
   context_insights?: string;
+  analysis_id?: string;
 }
 
 export interface ChatResponse {

@@ -21,3 +21,9 @@ frontend/out/
 # Editor
 .vscode/
 *.swp
+
+# Playwright screenshots / test artifacts
+.playwright-mcp/
+
+# Claude local settings
+.claude/

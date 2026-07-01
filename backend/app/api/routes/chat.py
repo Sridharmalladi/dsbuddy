@@ -1,17 +1,25 @@
-"""POST /chat/stream — streaming SSE chat about an analysed dataset."""
+"""POST /chat/stream — streaming SSE chat about an analysed dataset.
+GET  /analyses/{id}/chat — fetch persisted chat history for an analysis.
+"""
 
-from fastapi import APIRouter, HTTPException, status
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
+from app.core.auth import get_current_user
 from app.models.requests import ChatRequest
-from app.services import chat_client
+from app.services import analyses_repo, chat_client
 
-router = APIRouter(prefix="/chat", tags=["chat"])
+router = APIRouter(tags=["chat"])
 
 
-@router.post("/stream")
-async def chat_stream(request: ChatRequest) -> StreamingResponse:
+@router.post("/chat/stream")
+async def chat_stream(
+    request: ChatRequest,
+    user_id: str = Depends(get_current_user),
+) -> StreamingResponse:
     """Stream an AI response about the dataset, one token at a time.
 
     SSE event types:
@@ -19,7 +27,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
       {"type": "done", "remaining": N}   — stream finished, N messages left
       {"type": "error", "message": "..."} — error
     """
-    logger.info("Chat stream request", session_id=request.session_id)
+    logger.info("Chat stream request", session_id=request.session_id, user_id=user_id)
 
     return StreamingResponse(
         chat_client.chat_stream(
@@ -27,6 +35,8 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             question=request.question,
             context_summary=request.context_summary,
             context_insights=request.context_insights,
+            user_id=user_id,
+            analysis_id=request.analysis_id,
         ),
         media_type="text/event-stream",
         headers={
@@ -34,3 +44,13 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/analyses/{analysis_id}/chat")
+async def get_chat_history(
+    analysis_id: str,
+    user_id: str = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    """Return full chat history for one analysis, user-scoped."""
+    history = analyses_repo.get_chat_history(analysis_id, user_id)
+    return history

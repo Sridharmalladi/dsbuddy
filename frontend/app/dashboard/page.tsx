@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
+import { Logo } from "@/components/Logo";
 import dynamic from "next/dynamic";
 import { useAppStore } from "@/lib/store";
 import {
@@ -18,6 +18,7 @@ import { MulticollinearityPanel } from "@/components/dashboard/Multicollinearity
 import { DataPreviewTable } from "@/components/dashboard/DataPreviewTable";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { UserNav } from "@/components/UserNav";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeftIcon } from "lucide-react";
 import { useAssist } from "@/lib/assist-context";
@@ -63,48 +64,45 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-background flex flex-col">
 
       {/* ── Nav ── */}
-      <nav className="flex items-center gap-4 px-8 py-4 border-b border-border/60 sticky top-0 z-30 bg-background/95 backdrop-blur-sm">
+      <nav className="flex items-center gap-3 px-6 sm:px-8 py-3.5 border-b border-border sticky top-0 z-30 bg-background/95 backdrop-blur-sm">
         <Link
           href="/upload"
-          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors shrink-0"
         >
           <ArrowLeftIcon className="h-3 w-3" />
-          <Image src="/logo.png" alt="" width={18} height={18} className="rounded" />
-          dsbuddy
+          <Logo iconSize={16} />
         </Link>
 
-        <span className="text-border/80">·</span>
+        <span className="text-border">/</span>
 
-        <span className="text-xs font-medium text-foreground truncate max-w-[200px]" title={file_info.filename}>
+        <span className="text-xs font-medium text-foreground truncate max-w-[180px]" title={file_info.filename}>
           {file_info.filename}
         </span>
 
         {profile && (
-          <>
-            <span className="text-border/80">·</span>
-            <span className="text-xs text-muted-foreground">
-              {file_info.row_count.toLocaleString()} rows · {file_info.column_count} cols
-            </span>
-          </>
+          <span className="hidden sm:inline text-[11px] text-muted-foreground bg-secondary rounded px-2 py-0.5 shrink-0">
+            {file_info.row_count.toLocaleString()} rows · {file_info.column_count} cols
+          </span>
         )}
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-2">
           {result.insights && (
-            <span className="text-[10px] text-muted-foreground">
+            <span className="hidden sm:inline text-[11px] text-muted-foreground bg-secondary/60 rounded px-2 py-0.5">
               Analysis complete
             </span>
           )}
           <button
             onClick={toggleAssist}
-            className={`text-xs font-medium px-3 py-1.5 rounded border transition-all ${
+            className={`text-xs font-medium px-3 py-1.5 rounded-md border transition-all cursor-pointer ${
               assistOn
                 ? "bg-foreground text-background border-foreground"
-                : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"
             }`}
           >
-            Chat
+            Ask AI
           </button>
           <ThemeToggle />
+          <UserNav />
         </div>
       </nav>
 

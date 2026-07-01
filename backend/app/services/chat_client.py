@@ -11,6 +11,7 @@ import redis as redis_lib
 from loguru import logger
 
 from app.core.config import settings
+from app.services import analyses_repo
 
 _CLIENT = anthropic.Anthropic(api_key=settings.anthropic_api_key)
 
@@ -79,6 +80,8 @@ async def chat_stream(
     question: str,
     context_summary: str,
     context_insights: Optional[str],
+    user_id: str = "",
+    analysis_id: str = "",
 ) -> AsyncGenerator[str, None]:
     """Async generator yielding SSE-formatted strings."""
     used = await asyncio.to_thread(_get_message_count, session_id)
@@ -90,6 +93,8 @@ async def chat_stream(
 
     # Run the blocking Anthropic stream in a thread, feed chunks to a queue
     q: queue.Queue[str | None] = queue.Queue()
+    # Collect the full response text so we can persist it after streaming
+    response_parts: list[str] = []
 
     def _run_stream() -> None:
         try:
@@ -107,6 +112,7 @@ async def chat_stream(
                 messages=[{"role": "user", "content": user_content}],
             ) as stream:
                 for text in stream.text_stream:
+                    response_parts.append(text)
                     q.put(f'data: {{"type":"delta","text":{json.dumps(text)}}}\n\n')
 
             new_count = _increment_message_count(session_id)
@@ -129,6 +135,13 @@ async def chat_stream(
         yield chunk
 
     await asyncio.to_thread(thread.join)
+
+    # Persist both sides of the conversation after stream finishes
+    if user_id and analysis_id and response_parts:
+        full_response = "".join(response_parts)
+        await asyncio.to_thread(analyses_repo.save_chat_message, analysis_id, user_id, "user", question)
+        await asyncio.to_thread(analyses_repo.save_chat_message, analysis_id, user_id, "assistant", full_response)
+
     logger.info("Chat stream complete", session_id=session_id)
 
 

@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     llm_class: str = "claude-haiku-4-5-20251001"
     llm_reason: str = "claude-sonnet-4-6"
 
+    supabase_url: str = ""
+    supabase_service_key: str = ""
+    # Supabase signs JWTs with this secret — verify locally to avoid network round-trip
+    jwt_secret: str = ""
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

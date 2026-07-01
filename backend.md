@@ -15,7 +15,7 @@ SLICE 1 — Project skeleton
 - Create the full folder structure exactly as defined in the brief
 - Add main.py with /health endpoint only
 - Set up Docker Compose
-- Install dependencies (FastAPI, Polars, scikit-learn, anthropic, pydantic v2, loguru, redis)
+- Install dependencies (FastAPI, Polars, scikit-learn, anthropic, pydantic v2, loguru, redis, supabase-py, python-jose, passlib)
 - Verify /health returns {"status": "ok"} via curl
 - STOP and confirm
 
@@ -90,6 +90,66 @@ SLICE 9 — Error handling + logging hardening
 - Add request ID middleware for tracing
 - STOP and confirm
 
+SLICE 10 — Supabase integration + database setup
+- Add supabase-py client to project (init in services/supabase_client.py)
+- Add SUPABASE_URL and SUPABASE_SERVICE_KEY to .env
+- Create the following tables in Supabase dashboard:
+
+  analyses:
+    - id (uuid, primary key, default gen_random_uuid())
+    - user_id (uuid, references auth.users)
+    - filename (text)
+    - target_column (text)
+    - problem_type (text)
+    - domain (text, nullable)
+    - row_count (integer)
+    - column_count (integer)
+    - quality_score (text)
+    - summary (text)
+    - full_insights (jsonb)
+    - graph (jsonb)
+    - created_at (timestamptz, default now())
+
+  chat_messages:
+    - id (uuid, primary key)
+    - analysis_id (uuid, references analyses)
+    - user_id (uuid, references auth.users)
+    - role (text — 'user' or 'assistant')
+    - content (text)
+    - created_at (timestamptz, default now())
+
+- Enable Row Level Security (RLS) on both tables
+- Add RLS policy: users can only read/write their own rows
+  (policy: user_id = auth.uid())
+- STOP and confirm
+
+SLICE 11 — Auth middleware + protected routes
+- Add auth middleware in main.py
+- Every endpoint except /health requires a valid Supabase JWT token in Authorization header
+- Extract user_id from JWT on every request
+- Add get_current_user() dependency to inject user_id into route handlers
+- Return 401 with clear error if token missing or invalid
+- STOP and confirm
+
+SLICE 12 — Save analysis to Supabase
+- After /analyze completes successfully, auto-save to analyses table
+- Save: user_id, filename, target_column, problem_type, domain, row_count, column_count, quality_score, summary, full_insights, graph
+- Return analysis_id in /analyze response so frontend can reference it
+- STOP and confirm
+
+SLICE 13 — Save chat messages to Supabase
+- After every /chat call, save both the user message and assistant response to chat_messages table
+- Link to analysis_id + user_id
+- On GET /analyses/{analysis_id}/chat — return full chat history for that analysis
+- STOP and confirm
+
+SLICE 14 — History endpoints
+- GET /analyses — return all analyses for the current user, ordered by created_at desc
+  - Return: id, filename, target_column, quality_score, summary, row_count, column_count, created_at
+  - Do NOT return full_insights or graph here (too heavy for list view)
+- GET /analyses/{analysis_id} — return full analysis including full_insights + graph + chat history
+- STOP and confirm
+
 RULES FOR EVERY SLICE:
 - Use Pydantic v2 for all data models
 - Type-hint every function fully
@@ -98,17 +158,21 @@ RULES FOR EVERY SLICE:
 - One responsibility per function
 - If you find yourself writing the same logic twice, extract a helper
 - No bare except clauses — catch specific exceptions
-- Log every external call (file read, LLM call, Redis call)
+- Log every external call (file read, LLM call, Redis call, Supabase call)
 - Validate inputs at boundaries (Pydantic on API, asserts on internal services)
+- Every protected endpoint must verify user JWT before doing any work
+- Never expose one user's data to another — always filter by user_id
 
 DO NOT:
 - Skip ahead to later slices
-- Write tests yet (we'll add them after slice 9)
+- Write tests yet (we'll add them after slice 14)
 - Add features not in the brief
 - Use pandas anywhere — Polars only
 - Use LangChain or LlamaIndex — native Anthropic SDK only
 - Train any model or use AutoML
 - Send raw dataset rows to the LLM, ever
+- Store raw uploaded files in Supabase — temp disk only, deleted after analysis
+- Return full_insights/graph in list endpoints — only in single analysis fetch
 
 When done with each slice, give me:
 - A one-line summary of what works now

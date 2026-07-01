@@ -44,3 +44,8 @@ class ChatRequest(BaseModel):
         max_length=4000,
         description="JSON-serialised AgenticInsights from /analyze, optional",
     )
+    analysis_id: str = Field(
+        default="",
+        max_length=64,
+        description="UUID of the analysis row in Supabase — required to persist chat messages",
+    )
