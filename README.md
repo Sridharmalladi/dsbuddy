@@ -2,7 +2,7 @@
 
 Drop a CSV. Get back something worth reading.
 
-dsbuddy is an AI-powered data analysis tool that turns raw datasets into clear, actionable insights in under 10 seconds — no code, no setup, no fluff.
+dsbuddy is an AI-powered data analysis tool that turns raw datasets into clear, actionable insights — no code, no setup, no fluff.
 
 **Live:** [dsbuddy.vercel.app](https://dsbuddy.vercel.app) · **API:** [dsbuddy.onrender.com](https://dsbuddy.onrender.com)
 
@@ -19,6 +19,8 @@ Upload any CSV, XLSX, or Parquet file, name your target column, and dsbuddy runs
 - **AI reasoning** — Claude Sonnet reads the full profile and writes a plain-English summary with ranked recommendations and leakage risk flags
 - **Streaming progress** — every step streams live so you see exactly what's happening
 - **Chat** — ask up to 10 follow-up questions about your dataset; answers stream token by token
+- **Auth** — sign up / sign in with email or Google OAuth (Supabase)
+- **History** — every analysis is saved; reopen any past dataset from the history page
 
 ---
 
@@ -26,9 +28,10 @@ Upload any CSV, XLSX, or Parquet file, name your target column, and dsbuddy runs
 
 | Layer | Tech |
 |---|---|
-| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui, Zustand |
+| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui, Zustand, Space Grotesk |
 | Backend | FastAPI, Python 3.12, Polars, scikit-learn |
 | AI | Anthropic Claude (Haiku for labeling + chat, Sonnet for reasoning) |
+| Auth + DB | Supabase (Postgres + Auth + RLS) |
 | Infra | Vercel (frontend) · Render (backend) · Redis (optional, session store) |
 
 ---
@@ -40,22 +43,28 @@ dsbuddy/
 ├── frontend/               # Next.js app
 │   ├── app/
 │   │   ├── upload/         # Landing + upload page
-│   │   └── dashboard/      # Analysis results
+│   │   ├── dashboard/      # Analysis results
+│   │   ├── history/        # Past analyses list
+│   │   ├── login/          # Sign in page
+│   │   └── signup/         # Create account page
 │   ├── components/
 │   │   ├── dashboard/      # Charts, panels, chat drawer
-│   │   └── upload/         # Drop zone, progress stepper
+│   │   ├── upload/         # Drop zone, progress stepper
+│   │   ├── Logo.tsx        # Sparkline SVG + wordmark
+│   │   └── UserNav.tsx     # Auth dropdown
 │   ├── lib/
 │   │   ├── api.ts          # Fetch + SSE streaming client
 │   │   ├── store.ts        # Zustand global state
+│   │   ├── supabase.ts     # Supabase browser client
 │   │   └── types.ts        # TypeScript interfaces
-│   └── public/samples/     # Built-in sample datasets
+│   └── middleware.ts       # Auth route protection
 │
 └── backend/                # FastAPI service
     └── app/
-        ├── api/routes/     # analyze.py · chat.py
-        ├── services/       # profiler · scanner · graph_builder · model_trainer · llm_client · chat_client
+        ├── api/routes/     # analyze.py · chat.py · analyses.py
+        ├── services/       # profiler · scanner · graph_builder · model_trainer · llm_client · chat_client · supabase_client · analyses_repo
         ├── models/         # Pydantic request/response models
-        └── core/           # Config · logging · error handlers
+        └── core/           # Config · logging · error handlers · auth
 ```
 
 ---
@@ -69,12 +78,11 @@ cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# Copy the example env and fill in your Anthropic key
 cp .env.example .env
-# Edit .env and set ANTHROPIC_API_KEY=sk-ant-...
+# Fill in ANTHROPIC_API_KEY and optionally Supabase vars
 
 uvicorn app.main:app --reload
-# API available at http://localhost:8000
+# API at http://localhost:8000
 ```
 
 ### Frontend
@@ -83,18 +91,15 @@ uvicorn app.main:app --reload
 cd frontend
 npm install
 
-# Point the frontend at your local backend
-echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
+cp .env.example .env.local
+# Fill in NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY (optional for local dev)
+# Set NEXT_PUBLIC_API_URL=http://localhost:8000
 
 npm run dev
-# App available at http://localhost:3000
+# App at http://localhost:3000
 ```
 
-### Docker (backend only)
-
-```bash
-docker compose up --build
-```
+> Auth and history features require Supabase. The app runs without it — auth pages and history won't work but upload + dashboard work fine.
 
 ---
 
@@ -104,16 +109,20 @@ docker compose up --build
 
 | Variable | Required | Description |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Yes | Your Anthropic API key — get one at [console.anthropic.com](https://console.anthropic.com) |
-| `REDIS_URL` | No | Redis connection string. Falls back to in-memory if not set |
-| `DEBUG` | No | Set `true` for verbose logging |
+| `ANTHROPIC_API_KEY` | Yes | Anthropic API key — [console.anthropic.com](https://console.anthropic.com) |
+| `SUPABASE_URL` | For auth/history | Your Supabase project URL |
+| `SUPABASE_SERVICE_KEY` | For auth/history | Supabase service role key |
+| `JWT_SECRET` | For auth/history | Supabase JWT secret (from project settings) |
+| `REDIS_URL` | No | Falls back to in-memory if not set |
+| `DEBUG` | No | `true` for verbose logging |
 
-
-### Frontend (`.env.local` or Vercel dashboard)
+### Frontend (`frontend/.env.local`)
 
 | Variable | Required | Description |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | Yes in production | Full URL of the backend, e.g. `https://dsbuddy.onrender.com` |
+| `NEXT_PUBLIC_API_URL` | Yes in prod | Backend URL, e.g. `https://dsbuddy.onrender.com` |
+| `NEXT_PUBLIC_SUPABASE_URL` | For auth | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | For auth | Supabase anon/public key |
 
 ---
 
@@ -121,32 +130,37 @@ docker compose up --build
 
 ### Backend → Render
 
-1. Connect the repo in Render, set root directory to `backend`
-2. Build command: `pip install -r requirements.txt`
-3. Start command: `uvicorn app.main:app --host 0.0.0.0 --port 8000`
-4. Add `ANTHROPIC_API_KEY` as an environment variable in the Render dashboard
+1. Connect repo, set root directory to `backend`
+2. Build: `pip install -r requirements.txt`
+3. Start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+4. Add env vars in Render dashboard
 
 ### Frontend → Vercel
 
-1. Connect the repo in Vercel, set root directory to `frontend`
-2. Add `NEXT_PUBLIC_API_URL=https://dsbuddy.onrender.com` as an environment variable
-3. Deploy — Vercel handles the rest
+1. Connect repo, set root directory to `frontend`
+2. Add env vars in Vercel dashboard
+3. Deploy — zero config needed
+
+### Supabase
+
+1. Create a project at [supabase.com](https://supabase.com)
+2. Run the SQL migrations in `backend/migrations/` (if present) to create `analyses` and `chat_messages` tables
+3. Enable Google OAuth under Authentication → Providers
+4. Copy URL + keys into both backend and frontend env vars
 
 ---
 
 ## Sample datasets
 
-Three built-in datasets are available on the upload page to try the app instantly:
-
 | Dataset | Rows | Target | Task |
 |---|---|---|---|
 | Spotify Tracks 2024 | 480 | `hit` | Classification |
-| NBA Player Stats 2023-24 | 350 | `salary_millions` | Regression |
+| NBA Player Stats 2023–24 | 350 | `salary_millions` | Regression |
 | Mental Health in Tech | 520 | `treatment` | Classification |
 
 ---
 
-## How the analysis pipeline works
+## Analysis pipeline
 
 ```
 Upload file
@@ -158,18 +172,8 @@ Upload file
     └── LLM reasoning       (Claude Sonnet)  → summary, recommendations, leakage flags
                                                         │
                                                Streamed to browser via SSE
+                                               Saved to Supabase on completion
 ```
-
-Each step emits a Server-Sent Event so the UI updates in real time. The final `done` event carries the full `AnalyzeResponse` JSON.
-
----
-
-## Key design decisions
-
-- **Polars over pandas** — faster on larger files, no pandas dependency in the backend
-- **SSE streaming** — better UX than polling; the frontend consumes the stream with `ReadableStream`
-- **No localStorage** — analysis results live in Zustand memory only; refreshing the page clears state
-- **Redis optional** — chat session counters fall back to in-memory if Redis is unavailable, so the app works on Render's free tier without an add-on
 
 ---
 
