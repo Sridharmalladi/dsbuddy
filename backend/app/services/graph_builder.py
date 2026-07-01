@@ -23,6 +23,9 @@ _MAX_EDGES: int = 15
 # Threshold for grouping features into a multicollinearity cluster
 _MULTICOLLINEARITY_THRESHOLD: float = 0.8
 
+# Minimum valid-pair rows for Pearson r to be statistically meaningful
+_MIN_CORR_PAIRS: int = 30
+
 
 def build_graph(df: pl.DataFrame, target_column: str) -> FeatureGraph:
     """Build feature graph from a Polars DataFrame.
@@ -69,7 +72,7 @@ def _compute_corr_matrix(
     for i, col_a in enumerate(numeric_cols):
         for col_b in numeric_cols[i + 1:]:
             pair = df.select([col_a, col_b]).drop_nulls()
-            if len(pair) < 2:
+            if len(pair) < _MIN_CORR_PAIRS:
                 continue
             corr_val = pair.select(
                 pl.corr(col_a, col_b, method="pearson")

@@ -20,6 +20,7 @@ from app.services import llm_client
 from app.services import profiler as profiler_svc
 from app.services import semantic_scanner as scanner_svc
 from app.services import model_trainer
+from app.services.profiler import resolve_problem_type
 from app.services.file_loader import load_dataframe
 
 router = APIRouter(prefix="/analyze", tags=["analyze"])
@@ -47,15 +48,20 @@ async def _stream(
 ) -> AsyncGenerator[str, None]:
     """Async generator that runs each analysis step and yields SSE events."""
     try:
+        # Resolve problem type once here — passed to all downstream services
+        # so they never independently re-detect and potentially disagree.
+        resolved_type = resolve_problem_type(df, target_column, problem_type)
+        logger.info("Problem type resolved", requested=problem_type, resolved=resolved_type)
+
         # Step 1 — semantic scanning
         yield _sse("scanning", "Labeling columns with Claude Haiku...")
         semantic_labels = await asyncio.to_thread(scanner_svc.scan, df)
         yield _sse("scanning_done", "Column labels ready")
 
         # Step 2 — statistical profiling
-        yield _sse("profiling", "Computing 200+ statistical measures...")
+        yield _sse("profiling", "Computing statistical profile...")
         data_profile = await asyncio.to_thread(
-            profiler_svc.profile, df, target_column, problem_type, pre_sampled
+            profiler_svc.profile, df, target_column, resolved_type, pre_sampled
         )
         yield _sse("profiling_done", "Statistics computed")
 
@@ -64,9 +70,9 @@ async def _stream(
         feature_graph = await asyncio.to_thread(graph_svc.build_graph, df, target_column)
         yield _sse("graph_done", "Feature graph ready")
 
-        # Step 4 — model training
+        # Step 4 — model training (uses resolved_type — no re-detection in trainer)
         yield _sse("training", "Training models and measuring accuracy...")
-        model_scores = await asyncio.to_thread(model_trainer.train, df, target_column, problem_type)
+        model_scores = await asyncio.to_thread(model_trainer.train, df, target_column, resolved_type)
         yield _sse("training_done", f"Trained {len(model_scores)} models")
 
         # Step 5 — LLM reasoning
@@ -79,7 +85,7 @@ async def _stream(
                 graph=feature_graph,
                 semantic_labels=semantic_labels,
                 target_column=target_column,
-                problem_type=problem_type,
+                problem_type=resolved_type,
             )
         except anthropic.RateLimitError:
             logger.warning("Rate limit hit during reasoning — insights skipped")
@@ -106,7 +112,7 @@ async def _stream(
         if user_id:
             analysis_id = await asyncio.to_thread(
                 analyses_repo.save_analysis_with_meta,
-                user_id, result, target_column, problem_type.value, domain,
+                user_id, result, target_column, resolved_type.value, domain,
             )
 
         # Embed analysis_id in the done payload so frontend can reference it

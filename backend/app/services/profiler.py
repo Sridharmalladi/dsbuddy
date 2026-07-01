@@ -22,17 +22,26 @@ from app.models.responses import (
 
 _QUASI_CONSTANT_THRESHOLD = 0.01  # < 1% unique values → quasi-constant
 
-# Ratio below which a classification target is flagged as imbalanced
-_IMBALANCE_THRESHOLD = 0.2
+# Flag imbalanced if minority/majority class ratio is below this, OR any class < 10 samples
+_IMBALANCE_THRESHOLD = 0.35
+_IMBALANCE_MIN_SAMPLES = 10
 
 # If target has <= this many unique values and is numeric, treat as classification
 _MAX_CLASSIFICATION_CARDINALITY = 20
+
+# Minimum valid-pair count for Pearson correlation to be meaningful
+_MIN_CORR_PAIRS = 30
 
 _NUMERIC_DTYPES = frozenset({
     pl.Float32, pl.Float64,
     pl.Int8, pl.Int16, pl.Int32, pl.Int64,
     pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64,
 })
+
+
+def resolve_problem_type(df: pl.DataFrame, target_column: str, problem_type: ProblemType) -> ProblemType:
+    """Public alias — resolve once in the orchestrator and pass downstream."""
+    return _effective_problem_type(df, target_column, problem_type)
 
 
 def _effective_problem_type(df: pl.DataFrame, target_column: str, problem_type: ProblemType) -> ProblemType:
@@ -119,7 +128,7 @@ def _profile_column(df: pl.DataFrame, col: str) -> ColumnProfile:
 
     if series.dtype in _NUMERIC_DTYPES:
         numeric = series.drop_nulls().cast(pl.Float64)
-        if len(numeric) > 0:
+        if len(numeric) >= 3:  # need at least 3 for meaningful stats
             mean = float(numeric.mean())  # type: ignore[arg-type]
             std = float(numeric.std())    # type: ignore[arg-type]
             skew = _polars_skew(numeric)
@@ -197,9 +206,9 @@ def _top_correlations(df: pl.DataFrame, target_column: str) -> list[CorrelationE
         series = df[col]
         if series.dtype not in _NUMERIC_DTYPES:
             continue
-        # Align on non-null rows of both columns
+        # Align on non-null rows of both columns — need ≥30 for meaningful Pearson r
         pair = df.select([col, target_column]).drop_nulls()
-        if len(pair) < 2:
+        if len(pair) < _MIN_CORR_PAIRS:
             continue
         corr_val = pair.select(
             pl.corr(col, target_column, method="pearson")
@@ -285,6 +294,7 @@ def _class_distribution(
         return None
 
     values = list(counts.values())
-    imbalanced = (min(values) / max(values)) < _IMBALANCE_THRESHOLD
+    ratio = min(values) / max(values)
+    imbalanced = ratio < _IMBALANCE_THRESHOLD or min(values) < _IMBALANCE_MIN_SAMPLES
 
     return ClassDistribution(counts=counts, imbalanced=imbalanced)

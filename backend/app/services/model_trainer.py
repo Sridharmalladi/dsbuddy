@@ -1,8 +1,17 @@
-"""Quick sklearn model training — returns real cross-validated scores.
+"""Sklearn model training — cross-validated scores, leak-free pipeline.
 
-Caps at 10k rows, 12-second timeout per model. Works without pandas:
-converts Polars directly to numpy, handles nulls in Polars before handing
-off to sklearn.
+All preprocessing (imputation + encoding) is wrapped in sklearn Pipeline so it
+is fitted only on the training fold during cross-validation — preventing
+the leakage that inflates scores when imputing on the full dataset first.
+
+Fixes applied vs original:
+- Data leakage: imputer/encoder now inside Pipeline (fix #1)
+- StratifiedKFold for classification, KFold for regression (fix #3)
+- F1 macro added alongside F1 weighted (fix #5)
+- Problem type taken from caller — no duplicate detection here (fix #6)
+- OneHotEncoder for low-cardinality categoricals (fix #9)
+- Min 20 rows guard before CV (fix #8)
+- RMSE sign handled cleanly (fix #10)
 """
 
 import math
@@ -12,10 +21,18 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 import numpy as np
 import polars as pl
 from loguru import logger
-from sklearn.ensemble import GradientBoostingClassifier, GradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import (
+    GradientBoostingClassifier,
+    GradientBoostingRegressor,
+    RandomForestClassifier,
+    RandomForestRegressor,
+)
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression, Ridge
-from sklearn.model_selection import cross_val_score
-from sklearn.preprocessing import OrdinalEncoder
+from sklearn.model_selection import KFold, StratifiedKFold, cross_validate
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, OrdinalEncoder
 
 from app.models.requests import ProblemType
 from app.models.responses import ModelFitResult
@@ -23,6 +40,8 @@ from app.models.responses import ModelFitResult
 _MAX_ROWS = 10_000
 _CV_FOLDS = 3
 _TIMEOUT_SECONDS = 12
+_MIN_ROWS = 20
+_OHE_THRESHOLD = 10  # unique values below this → OneHotEncoder; otherwise OrdinalEncoder
 
 _NUMERIC_DTYPES = frozenset({
     pl.Float32, pl.Float64,
@@ -31,14 +50,21 @@ _NUMERIC_DTYPES = frozenset({
 })
 
 
+# ---------------------------------------------------------------------------
+# Public entry point
+# ---------------------------------------------------------------------------
+
 def train(
     df: pl.DataFrame,
     target_column: str,
     problem_type: ProblemType,
 ) -> list[ModelFitResult]:
-    """Train 3 models and return cross-validated scores for each.
+    """Train 3 models and return cross-validated scores.
 
-    Never raises — callers can always treat model_scores as optional enrichment.
+    problem_type must already be resolved (not ProblemType.unknown) by the
+    caller; the trainer uses it directly without re-detecting.
+
+    Never raises — callers treat model_scores as optional enrichment.
     """
     try:
         return _train(df, target_column, problem_type)
@@ -46,6 +72,10 @@ def train(
         logger.error("Model training outer error", error=str(exc))
         return []
 
+
+# ---------------------------------------------------------------------------
+# Internal pipeline
+# ---------------------------------------------------------------------------
 
 def _train(df: pl.DataFrame, target: str, problem_type: ProblemType) -> list[ModelFitResult]:
     if df.height > _MAX_ROWS:
@@ -57,55 +87,26 @@ def _train(df: pl.DataFrame, target: str, problem_type: ProblemType) -> list[Mod
 
     numeric_cols = [c for c in feature_cols if df[c].dtype in _NUMERIC_DTYPES]
     categorical_cols = [c for c in feature_cols if c not in numeric_cols]
+    low_card_cats = [c for c in categorical_cols if df[c].n_unique() < _OHE_THRESHOLD]
+    high_card_cats = [c for c in categorical_cols if c not in low_card_cats]
 
-    # ── Build X (numpy float64, no nulls) ─────────────────────────────────────
-    parts: list[np.ndarray] = []
-
-    if numeric_cols:
-        # Fill each numeric null with column median in Polars, then convert to numpy
-        filled = {}
-        for col in numeric_cols:
-            series = df[col]
-            median = series.drop_nulls().median()
-            filled[col] = series.fill_null(median if median is not None else 0.0).cast(pl.Float64)
-        num_arr = pl.DataFrame(filled).to_numpy()
-        parts.append(num_arr)
-
-    if categorical_cols:
-        # Fill nulls with the most frequent value, cast to string
-        filled = {}
-        for col in categorical_cols:
-            series = df[col].cast(pl.Utf8)
-            mode_vals = series.drop_nulls().mode()
-            fill_val = mode_vals[0] if len(mode_vals) > 0 else "__missing__"
-            filled[col] = series.fill_null(fill_val)
-        cat_str = pl.DataFrame(filled).to_numpy(allow_copy=True)
-        # OrdinalEncoder handles object/string arrays
-        enc = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-        cat_arr = enc.fit_transform(cat_str).astype(np.float64)
-        parts.append(cat_arr)
-
-    if not parts:
+    X, col_indices = _build_X(df, numeric_cols, low_card_cats, high_card_cats)
+    if X is None or X.shape[1] == 0:
         return []
 
-    X = np.hstack(parts)
+    y, y_is_float = _build_y(df, target)
 
-    # ── Build y ────────────────────────────────────────────────────────────────
-    y_series = df[target]
-    if y_series.dtype in _NUMERIC_DTYPES:
-        median = y_series.drop_nulls().median()
-        y = y_series.fill_null(median if median is not None else 0).cast(pl.Float64).to_numpy()
-    else:
-        y_str = y_series.cast(pl.Utf8).fill_null("__missing__").to_numpy(allow_copy=True)
-        label_enc = OrdinalEncoder()
-        y = label_enc.fit_transform(y_str.reshape(-1, 1)).ravel()
+    # Drop rows with NaN target (only possible for numeric targets)
+    if y_is_float:
+        valid = ~np.isnan(y.astype(np.float64))
+        X, y = X[valid], y[valid]
 
-    # ── Determine task type ────────────────────────────────────────────────────
-    if problem_type == ProblemType.unknown:
-        n_unique = len(np.unique(y[~np.isnan(y.astype(float))]))
-        is_classification = df[target].dtype not in _NUMERIC_DTYPES or n_unique <= 20
-    else:
-        is_classification = problem_type == ProblemType.classification
+    if len(y) < _MIN_ROWS:
+        logger.warning("Too few rows for meaningful CV", rows=len(y))
+        return []
+
+    preprocessor = _build_preprocessor(col_indices)
+    is_classification = problem_type in (ProblemType.classification, ProblemType.clustering)
 
     if is_classification:
         y = y.astype(np.int64)
@@ -115,64 +116,170 @@ def _train(df: pl.DataFrame, target: str, problem_type: ProblemType) -> list[Mod
             ("Random Forest", RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)),
             ("Gradient Boosting", GradientBoostingClassifier(n_estimators=100, random_state=42)),
         ]
-        primary_scoring = "accuracy"
-        secondary_scoring = "f1_weighted"
-        auc_scoring = "roc_auc" if n_classes == 2 else None
+        cv = StratifiedKFold(n_splits=_CV_FOLDS, shuffle=True, random_state=42)
+        scoring = {"accuracy": "accuracy", "f1_weighted": "f1_weighted", "f1_macro": "f1_macro"}
+        if n_classes == 2:
+            scoring["auc"] = "roc_auc"
     else:
         y = y.astype(np.float64)
-        n_classes = 0
         models = [
             ("Ridge Regression", Ridge()),
             ("Random Forest", RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1)),
             ("Gradient Boosting", GradientBoostingRegressor(n_estimators=100, random_state=42)),
         ]
-        primary_scoring = "r2"
-        secondary_scoring = "neg_root_mean_squared_error"
-        auc_scoring = None
+        cv = KFold(n_splits=_CV_FOLDS, shuffle=True, random_state=42)
+        scoring = {"r2": "r2", "rmse": "neg_root_mean_squared_error"}
 
-    # Drop rows where y is NaN
-    y_float = y.astype(float)
-    valid_mask = ~np.isnan(y_float)
-    X = X[valid_mask]
-    y = y[valid_mask]
-
-    if len(y) < _CV_FOLDS:
-        logger.warning("Too few rows after cleaning for CV", rows=len(y))
-        return []
-
-    # ── Train each model ───────────────────────────────────────────────────────
     results = []
     for name, estimator in models:
-        result = _score_model(name, estimator, X, y, primary_scoring, secondary_scoring, auc_scoring)
+        pipe = Pipeline([("pre", preprocessor), ("model", estimator)])
+        result = _score_model(name, pipe, X, y, scoring, cv)
         results.append(result)
         logger.info("Model scored", name=name, metrics=result.metrics, error=result.error)
 
     return results
 
 
+# ---------------------------------------------------------------------------
+# Feature matrix construction
+# ---------------------------------------------------------------------------
+
+def _build_X(
+    df: pl.DataFrame,
+    numeric_cols: list[str],
+    low_card_cats: list[str],
+    high_card_cats: list[str],
+) -> tuple[np.ndarray | None, dict[str, list[int]]]:
+    """Build X as an object ndarray with NaN/None intact for sklearn imputers.
+
+    Returns (X, col_indices) where col_indices maps group → column index list.
+    Imputation is intentionally NOT done here; it happens inside the Pipeline.
+    """
+    parts: list[np.ndarray] = []
+    col_indices: dict[str, list[int]] = {"numeric": [], "low_card": [], "high_card": []}
+    idx = 0
+
+    for col in numeric_cols:
+        arr = df[col].cast(pl.Float64).to_numpy(allow_copy=True).reshape(-1, 1).astype(object)
+        null_mask = df[col].is_null().to_numpy()
+        arr[null_mask, 0] = np.nan
+        parts.append(arr)
+        col_indices["numeric"].append(idx)
+        idx += 1
+
+    for col in low_card_cats:
+        arr = _cat_column(df, col)
+        parts.append(arr)
+        col_indices["low_card"].append(idx)
+        idx += 1
+
+    for col in high_card_cats:
+        arr = _cat_column(df, col)
+        parts.append(arr)
+        col_indices["high_card"].append(idx)
+        idx += 1
+
+    if not parts:
+        return None, col_indices
+
+    return np.concatenate(parts, axis=1), col_indices
+
+
+def _cat_column(df: pl.DataFrame, col: str) -> np.ndarray:
+    """Return (n, 1) object array of strings with None for nulls."""
+    series = df[col].cast(pl.Utf8)
+    arr = series.to_numpy(allow_copy=True).astype(object).reshape(-1, 1)
+    arr[series.is_null().to_numpy(), 0] = None
+    return arr
+
+
+def _build_y(df: pl.DataFrame, target: str) -> tuple[np.ndarray, bool]:
+    """Build target vector. Returns (array, is_float).
+
+    Numeric targets → float64 with np.nan for nulls.
+    Categorical targets → int64 via OrdinalEncoder (no nulls possible).
+    """
+    series = df[target]
+    if series.dtype in _NUMERIC_DTYPES:
+        arr = series.cast(pl.Float64).to_numpy(allow_copy=True).astype(np.float64)
+        arr[series.is_null().to_numpy()] = np.nan
+        return arr, True
+    else:
+        str_arr = series.cast(pl.Utf8).fill_null("__missing__").to_numpy(allow_copy=True)
+        enc = OrdinalEncoder()
+        return enc.fit_transform(str_arr.reshape(-1, 1)).ravel().astype(np.int64), False
+
+
+# ---------------------------------------------------------------------------
+# Preprocessor (goes inside Pipeline — fitted per fold, not on full data)
+# ---------------------------------------------------------------------------
+
+def _build_preprocessor(col_indices: dict[str, list[int]]) -> ColumnTransformer:
+    """Build ColumnTransformer for imputation + encoding.
+
+    Must be placed inside sklearn.pipeline.Pipeline before cross_validate
+    so it is fitted only on training folds — preventing data leakage.
+    """
+    transformers = []
+
+    if col_indices["numeric"]:
+        # Cast object→float64 first so SimpleImputer can compute the median
+        transformers.append((
+            "num",
+            Pipeline([
+                ("to_float", FunctionTransformer(lambda X: X.astype(np.float64))),
+                ("impute", SimpleImputer(strategy="median")),
+            ]),
+            col_indices["numeric"],
+        ))
+
+    if col_indices["low_card"]:
+        # OneHotEncoder: treats each category as independent (no false ordinality)
+        transformers.append((
+            "cat_ohe",
+            Pipeline([
+                ("impute", SimpleImputer(strategy="most_frequent")),
+                ("encode", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+            ]),
+            col_indices["low_card"],
+        ))
+
+    if col_indices["high_card"]:
+        # OrdinalEncoder only for high-cardinality (OHE would explode feature count)
+        transformers.append((
+            "cat_ord",
+            Pipeline([
+                ("impute", SimpleImputer(strategy="most_frequent")),
+                ("encode", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1.0)),
+            ]),
+            col_indices["high_card"],
+        ))
+
+    return ColumnTransformer(transformers=transformers, remainder="drop")
+
+
+# ---------------------------------------------------------------------------
+# Scoring
+# ---------------------------------------------------------------------------
+
 def _score_model(
     name: str,
-    estimator,
+    pipeline: Pipeline,
     X: np.ndarray,
     y: np.ndarray,
-    primary: str,
-    secondary: str,
-    auc: str | None,
+    scoring: dict[str, str],
+    cv,
 ) -> ModelFitResult:
     t0 = time.perf_counter()
 
-    def run():
+    def run() -> dict[str, float]:
+        cv_results = cross_validate(pipeline, X, y, scoring=scoring, cv=cv, error_score="raise")
         metrics: dict[str, float] = {}
-        scores = cross_val_score(estimator, X, y, scoring=primary, cv=_CV_FOLDS)
-        metrics[_label(primary)] = _safe(float(scores.mean()))
-        scores2 = cross_val_score(estimator, X, y, scoring=secondary, cv=_CV_FOLDS)
-        metrics[_label(secondary)] = _safe(abs(float(scores2.mean())))
-        if auc:
-            try:
-                auc_scores = cross_val_score(estimator, X, y, scoring=auc, cv=_CV_FOLDS)
-                metrics[_label(auc)] = _safe(float(auc_scores.mean()))
-            except Exception:
-                pass
+        for key, scorer_name in scoring.items():
+            val = float(cv_results[f"test_{key}"].mean())
+            if scorer_name == "neg_root_mean_squared_error":
+                val = abs(val)
+            metrics[key] = _safe(val)
         return metrics
 
     with ThreadPoolExecutor(max_workers=1) as ex:
@@ -186,28 +293,16 @@ def _score_model(
             )
         except FuturesTimeout:
             return ModelFitResult(
-                model_name=name,
-                metrics={},
+                model_name=name, metrics={},
                 fit_time_seconds=round(time.perf_counter() - t0, 2),
                 error="Timed out",
             )
         except Exception as exc:
             return ModelFitResult(
-                model_name=name,
-                metrics={},
+                model_name=name, metrics={},
                 fit_time_seconds=round(time.perf_counter() - t0, 2),
                 error=str(exc)[:200],
             )
-
-
-def _label(scoring: str) -> str:
-    return {
-        "accuracy": "accuracy",
-        "f1_weighted": "f1",
-        "roc_auc": "auc",
-        "r2": "r2",
-        "neg_root_mean_squared_error": "rmse",
-    }.get(scoring, scoring)
 
 
 def _safe(v: float) -> float:

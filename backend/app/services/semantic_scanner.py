@@ -75,13 +75,21 @@ def scan(df: pl.DataFrame) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 def _build_payload(df: pl.DataFrame) -> dict[str, Any]:
-    """Build the minimal payload: column names + first 3 rows as list of dicts."""
-    sample_rows = df.head(3).to_dicts()
-    # Truncate any string values to 80 chars to avoid blowing the token budget
+    """Build payload: column names + 6 diverse sample rows (first 3 + 3 random).
+
+    More rows improve label accuracy for columns where the first rows are
+    ambiguous (e.g. a date column that happens to show integers in row 1-3).
+    Cell values truncated to 30 chars to keep token cost minimal.
+    """
+    head_rows = df.head(3).to_dicts()
+    rand_rows = df.sample(n=min(3, df.height), seed=7).to_dicts() if df.height > 3 else []
+    # Deduplicate by converting to set of frozen dicts isn't needed — just concat
+    sample_rows = head_rows + rand_rows
+
     truncated: list[dict[str, Any]] = []
     for row in sample_rows:
         truncated.append(
-            {k: (str(v)[:80] if isinstance(v, str) else v) for k, v in row.items()}
+            {k: (str(v)[:30] if v is not None else None) for k, v in row.items()}
         )
     return {"columns": df.columns, "sample_rows": truncated}
 
