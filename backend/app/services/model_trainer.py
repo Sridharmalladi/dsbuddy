@@ -125,12 +125,22 @@ def _train(df: pl.DataFrame, target: str, problem_type: ProblemType) -> list[Mod
         cv = KFold(n_splits=_CV_FOLDS, shuffle=True, random_state=42)
         scoring = {"r2": "r2", "rmse": "neg_root_mean_squared_error"}
 
+    # All 3 models submitted to one shared pool and cross-validated concurrently —
+    # sklearn/numpy release the GIL during the heavy CV loop, so this genuinely
+    # overlaps on multi-core machines instead of running one model at a time.
     results = []
-    for name, estimator in models:
-        pipe = Pipeline([("pre", preprocessor), ("model", estimator)])
-        result = _score_model(name, pipe, X, y, scoring, cv)
-        results.append(result)
-        logger.info("Model scored", name=name, metrics=result.metrics, error=result.error)
+    with ThreadPoolExecutor(max_workers=len(models)) as ex:
+        pending = []
+        for name, estimator in models:
+            pipe = Pipeline([("pre", preprocessor), ("model", estimator)])
+            t0 = time.perf_counter()
+            future = ex.submit(_cv_metrics, pipe, X, y, scoring, cv)
+            pending.append((name, future, t0))
+
+        for name, future, t0 in pending:
+            result = _collect_result(name, future, t0)
+            results.append(result)
+            logger.info("Model scored", name=name, metrics=result.metrics, error=result.error)
 
     return results
 
@@ -257,47 +267,45 @@ def _build_preprocessor(col_indices: dict[str, list[int]]) -> ColumnTransformer:
 # Scoring
 # ---------------------------------------------------------------------------
 
-def _score_model(
-    name: str,
+def _cv_metrics(
     pipeline: Pipeline,
     X: np.ndarray,
     y: np.ndarray,
     scoring: dict[str, str],
     cv,
-) -> ModelFitResult:
-    t0 = time.perf_counter()
+) -> dict[str, float]:
+    """Pure CV computation — runs inside a worker thread, no timing/error handling."""
+    cv_results = cross_validate(pipeline, X, y, scoring=scoring, cv=cv, error_score="raise")
+    metrics: dict[str, float] = {}
+    for key, scorer_name in scoring.items():
+        val = float(cv_results[f"test_{key}"].mean())
+        if scorer_name == "neg_root_mean_squared_error":
+            val = abs(val)
+        metrics[key] = _safe(val)
+    return metrics
 
-    def run() -> dict[str, float]:
-        cv_results = cross_validate(pipeline, X, y, scoring=scoring, cv=cv, error_score="raise")
-        metrics: dict[str, float] = {}
-        for key, scorer_name in scoring.items():
-            val = float(cv_results[f"test_{key}"].mean())
-            if scorer_name == "neg_root_mean_squared_error":
-                val = abs(val)
-            metrics[key] = _safe(val)
-        return metrics
 
-    with ThreadPoolExecutor(max_workers=1) as ex:
-        future = ex.submit(run)
-        try:
-            metrics = future.result(timeout=_TIMEOUT_SECONDS)
-            return ModelFitResult(
-                model_name=name,
-                metrics=metrics,
-                fit_time_seconds=round(time.perf_counter() - t0, 2),
-            )
-        except FuturesTimeout:
-            return ModelFitResult(
-                model_name=name, metrics={},
-                fit_time_seconds=round(time.perf_counter() - t0, 2),
-                error="Timed out",
-            )
-        except Exception as exc:
-            return ModelFitResult(
-                model_name=name, metrics={},
-                fit_time_seconds=round(time.perf_counter() - t0, 2),
-                error=str(exc)[:200],
-            )
+def _collect_result(name: str, future, t0: float) -> ModelFitResult:
+    """Await one model's future with its own timeout; never raises."""
+    try:
+        metrics = future.result(timeout=_TIMEOUT_SECONDS)
+        return ModelFitResult(
+            model_name=name,
+            metrics=metrics,
+            fit_time_seconds=round(time.perf_counter() - t0, 2),
+        )
+    except FuturesTimeout:
+        return ModelFitResult(
+            model_name=name, metrics={},
+            fit_time_seconds=round(time.perf_counter() - t0, 2),
+            error="Timed out",
+        )
+    except Exception as exc:
+        return ModelFitResult(
+            model_name=name, metrics={},
+            fit_time_seconds=round(time.perf_counter() - t0, 2),
+            error=str(exc)[:200],
+        )
 
 
 def _safe(v: float) -> float:

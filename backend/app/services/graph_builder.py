@@ -64,22 +64,45 @@ def _compute_corr_matrix(
     df: pl.DataFrame,
     numeric_cols: list[str],
 ) -> dict[tuple[str, str], float]:
-    """Compute all pairwise Pearson correlations in one pass.
+    """Compute all pairwise Pearson correlations in one batched query.
 
     Returns a dict keyed by (col_a, col_b) where col_a < col_b lexicographically
-    (upper-triangle only, no duplicates).
+    (upper-triangle only, no duplicates). Pairs with fewer than
+    _MIN_CORR_PAIRS jointly-non-null rows are excluded.
+
+    Previously this ran two separate Polars queries per pair (drop_nulls +
+    corr) — up to ~2×N² query executions for wide datasets. pl.corr() already
+    handles nulls pairwise identically to an explicit drop_nulls (verified:
+    same output on a mixed-null test frame), so the value computation for
+    every pair is batched into a single query; the min-pair-count gate is
+    done via numpy on a null mask computed once, with no Polars round trip.
     """
+    if len(numeric_cols) < 2:
+        return {}
+
+    n_rows = df.height
+    null_mask = df.select([pl.col(c).is_null() for c in numeric_cols]).to_numpy()
+    col_idx = {c: i for i, c in enumerate(numeric_cols)}
+
+    pairs = [
+        (col_a, col_b)
+        for i, col_a in enumerate(numeric_cols)
+        for col_b in numeric_cols[i + 1:]
+    ]
+    qualifying = [
+        (a, b) for a, b in pairs
+        if n_rows - (null_mask[:, col_idx[a]] | null_mask[:, col_idx[b]]).sum() >= _MIN_CORR_PAIRS
+    ]
+    if not qualifying:
+        return {}
+
+    exprs = [pl.corr(a, b, method="pearson").alias(str(i)) for i, (a, b) in enumerate(qualifying)]
+    row = df.select(exprs).row(0)
+
     cache: dict[tuple[str, str], float] = {}
-    for i, col_a in enumerate(numeric_cols):
-        for col_b in numeric_cols[i + 1:]:
-            pair = df.select([col_a, col_b]).drop_nulls()
-            if len(pair) < _MIN_CORR_PAIRS:
-                continue
-            corr_val = pair.select(
-                pl.corr(col_a, col_b, method="pearson")
-            ).item()
-            if corr_val is not None:
-                cache[(col_a, col_b)] = float(corr_val)
+    for (a, b), val in zip(qualifying, row):
+        if val is not None:
+            cache[(a, b)] = float(val)
     return cache
 
 

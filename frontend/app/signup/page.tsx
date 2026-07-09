@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseClient, supabaseConfigured } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2Icon, CheckIcon, MailIcon } from "lucide-react";
@@ -77,6 +77,11 @@ export default function SignupPage() {
     }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    if (!supabaseConfigured) {
+      setError("Sign-up isn't available yet — authentication isn't configured.");
       return;
     }
 

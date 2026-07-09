@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseClient, supabaseConfigured } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2Icon, CheckIcon } from "lucide-react";
@@ -76,6 +76,12 @@ function LoginForm() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (!supabaseConfigured) {
+      setError("Sign-in isn't available yet — authentication isn't configured.");
+      return;
+    }
+
     setLoading(true);
     try {
       const { error: authError } = await getSupabaseClient().auth.signInWithPassword({ email, password });
@@ -90,6 +96,12 @@ function LoginForm() {
 
   async function handleGoogle() {
     setError(null);
+
+    if (!supabaseConfigured) {
+      setError("Sign-in isn't available yet — authentication isn't configured.");
+      return;
+    }
+
     setOauthLoading(true);
     try {
       const { error: authError } = await getSupabaseClient().auth.signInWithOAuth({

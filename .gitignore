@@ -27,3 +27,4 @@ frontend/out/
 
 # Claude local settings
 .claude/
+.vercel
