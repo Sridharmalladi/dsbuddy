@@ -200,22 +200,15 @@ export interface HealthResponse {
   status: string;
 }
 
-// ── Upload Form State ──────────────────────────────────────────────────────────
+// ── Pipeline handoff ───────────────────────────────────────────────────────────
 
-export interface UploadFormState {
-  file: File | null;
+// Set by /upload on submit, consumed by /pipeline to kick off the real
+// analysis run. Held in-memory only — never persisted (File isn't
+// serializable), so a hard refresh on /pipeline correctly has nothing to run
+// and bounces back to /upload.
+export interface PendingUpload {
+  file: File;
   target_column: string;
   problem_type: ProblemType;
-  domain: string;
+  domain?: string;
 }
-
-export type UploadStep =
-  | "idle"
-  | "uploading"
-  | "scanning"
-  | "profiling"
-  | "graph"
-  | "training"
-  | "reasoning"
-  | "done"
-  | "error";

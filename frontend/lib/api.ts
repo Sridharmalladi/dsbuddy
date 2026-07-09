@@ -6,9 +6,11 @@ import type {
   HistoryAnalysis,
   ProblemType,
 } from "./types";
-import { getSupabaseClient } from "./supabase";
+import { getSupabaseClient, supabaseConfigured } from "./supabase";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// All business routes are versioned server-side; /health stays unversioned.
+const API_V1 = `${BASE_URL}/v1`;
 
 export class ApiError extends Error {
   constructor(
@@ -24,6 +26,7 @@ export class ApiError extends Error {
 
 // Fetch the Supabase session JWT — attached to every protected request.
 async function getAuthHeaders(): Promise<Record<string, string>> {
+  if (!supabaseConfigured) return {};
   const supabase = getSupabaseClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -57,8 +60,19 @@ export async function checkHealth(): Promise<HealthResponse> {
 
 // ── Protected ──────────────────────────────────────────────────────────────────
 
+export type PipelineStageStep = "scanning" | "profiling" | "graph" | "training" | "reasoning";
+
 export type StreamEvent =
-  | { step: "scanning" | "scanning_done" | "profiling" | "profiling_done" | "graph" | "graph_done" | "training" | "training_done" | "reasoning"; message: string }
+  | {
+      step: PipelineStageStep;
+      status: "running" | "done" | "error";
+      message: string;
+      started_at: string;
+      finished_at?: string;
+      duration_ms?: number;
+      error?: string;
+      metadata?: Record<string, unknown>;
+    }
   | { step: "done"; message: string; data: AnalyzeResponse }
   | { step: "error"; message: string };
 
@@ -75,7 +89,7 @@ export async function* analyzeDatasetStream(
   if (domain) form.append("domain", domain);
 
   const authHeaders = await getAuthHeaders();
-  const res = await fetch(`${BASE_URL}/analyze`, {
+  const res = await fetch(`${API_V1}/analyze`, {
     method: "POST",
     headers: authHeaders,
     body: form,
@@ -120,7 +134,7 @@ export async function* sendChatMessageStream(
   payload: ChatRequest
 ): AsyncGenerator<ChatStreamEvent> {
   const authHeaders = await getAuthHeaders();
-  const res = await fetch(`${BASE_URL}/chat/stream`, {
+  const res = await fetch(`${API_V1}/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders },
     body: JSON.stringify(payload),
@@ -153,18 +167,18 @@ export async function* sendChatMessageStream(
 
 export async function listAnalyses(): Promise<HistoryAnalysis[]> {
   const authHeaders = await getAuthHeaders();
-  const res = await fetch(`${BASE_URL}/analyses`, { headers: authHeaders });
+  const res = await fetch(`${API_V1}/analyses`, { headers: authHeaders });
   return handleResponse<HistoryAnalysis[]>(res);
 }
 
 export async function getAnalysis(id: string): Promise<FullAnalysis> {
   const authHeaders = await getAuthHeaders();
-  const res = await fetch(`${BASE_URL}/analyses/${id}`, { headers: authHeaders });
+  const res = await fetch(`${API_V1}/analyses/${id}`, { headers: authHeaders });
   return handleResponse<FullAnalysis>(res);
 }
 
 export async function getChatHistory(analysisId: string): Promise<Array<{ role: string; content: string; created_at: string }>> {
   const authHeaders = await getAuthHeaders();
-  const res = await fetch(`${BASE_URL}/analyses/${analysisId}/chat`, { headers: authHeaders });
+  const res = await fetch(`${API_V1}/analyses/${analysisId}/chat`, { headers: authHeaders });
   return handleResponse(res);
 }

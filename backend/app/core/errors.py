@@ -5,8 +5,8 @@ All error responses from this service use the shape:
 
 This module registers handlers for:
   - Pydantic/FastAPI RequestValidationError  →  422
-  - anthropic.RateLimitError                →  429
-  - Unhandled Python exceptions             →  500
+  - LLMRateLimitError (any LLM provider)     →  429
+  - Unhandled Python exceptions              →  500
 """
 
 from fastapi import FastAPI, Request
@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from loguru import logger
 
-import anthropic
+from app.services.llm.base import LLMRateLimitError
 
 
 def _error_body(error: str, code: str, where: str) -> dict:
@@ -44,22 +44,22 @@ def register(app: FastAPI) -> None:
             content=_error_body(msgs, "VALIDATION_ERROR", "request"),
         )
 
-    @app.exception_handler(anthropic.RateLimitError)
+    @app.exception_handler(LLMRateLimitError)
     async def rate_limit_handler(
-        request: Request, exc: anthropic.RateLimitError
+        request: Request, exc: LLMRateLimitError
     ) -> JSONResponse:
-        """Surface Anthropic rate-limit errors as 429 with our envelope."""
+        """Surface upstream LLM rate-limit errors as 429 with our envelope."""
         logger.warning(
-            "Anthropic rate limit hit",
+            "LLM provider rate limit hit",
             path=request.url.path,
             request_id=getattr(request.state, "request_id", "—"),
         )
         return JSONResponse(
             status_code=429,
             content=_error_body(
-                "Anthropic API rate limit reached — please retry in a moment.",
+                "AI provider rate limit reached — please retry in a moment.",
                 "RATE_LIMIT",
-                "anthropic",
+                "llm_provider",
             ),
         )
 

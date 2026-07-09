@@ -6,14 +6,14 @@ import queue
 import threading
 from typing import AsyncGenerator, Optional
 
-import anthropic
 import redis as redis_lib
 from loguru import logger
 
 from app.core.config import settings
+from app.core.redis_client import get_redis
 from app.services import analyses_repo
-
-_CLIENT = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+from app.services.llm.base import PromptBlock
+from app.services.llm.factory import get_provider
 
 _MAX_MESSAGES = 10
 _MAX_TOKENS = 600
@@ -33,20 +33,11 @@ Rules you must follow without exception:
 # Redis helpers
 # ---------------------------------------------------------------------------
 
-def _get_redis() -> Optional[redis_lib.Redis]:
-    try:
-        r = redis_lib.from_url(settings.redis_url, socket_connect_timeout=1)
-        r.ping()
-        return r
-    except (redis_lib.RedisError, OSError):
-        return None
-
-
 _IN_MEMORY_STORE: dict[str, int] = {}
 
 
 def _get_message_count(session_id: str) -> int:
-    r = _get_redis()
+    r = get_redis()
     if r is not None:
         try:
             val = r.get(f"chat:count:{session_id}")
@@ -57,7 +48,7 @@ def _get_message_count(session_id: str) -> int:
 
 
 def _increment_message_count(session_id: str) -> int:
-    r = _get_redis()
+    r = get_redis()
     if r is not None:
         try:
             key = f"chat:count:{session_id}"
@@ -89,31 +80,24 @@ async def chat_stream(
         yield f'data: {{"type":"error","message":"You have used all {_MAX_MESSAGES} messages for this session."}}\n\n'
         return
 
-    user_content = _build_user_content(question, context_summary, context_insights)
+    user_blocks = _build_user_blocks(question, context_summary, context_insights)
 
-    # Run the blocking Anthropic stream in a thread, feed chunks to a queue
+    # Run the blocking provider stream in a thread, feed chunks to a queue
     q: queue.Queue[str | None] = queue.Queue()
     # Collect the full response text so we can persist it after streaming
     response_parts: list[str] = []
 
     def _run_stream() -> None:
         try:
-            with _CLIENT.messages.stream(
+            for text in get_provider().stream(
                 model=settings.llm_class,
                 max_tokens=_MAX_TOKENS,
                 temperature=0,
-                system=[
-                    {
-                        "type": "text",
-                        "text": _SYSTEM_PROMPT,
-                        "cache_control": {"type": "ephemeral"},
-                    }
-                ],
-                messages=[{"role": "user", "content": user_content}],
-            ) as stream:
-                for text in stream.text_stream:
-                    response_parts.append(text)
-                    q.put(f'data: {{"type":"delta","text":{json.dumps(text)}}}\n\n')
+                system=_SYSTEM_PROMPT,
+                blocks=user_blocks,
+            ):
+                response_parts.append(text)
+                q.put(f'data: {{"type":"delta","text":{json.dumps(text)}}}\n\n')
 
             new_count = _increment_message_count(session_id)
             remaining = max(0, _MAX_MESSAGES - new_count)
@@ -149,27 +133,19 @@ async def chat_stream(
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _build_user_content(
+def _build_user_blocks(
     question: str,
     context_summary: str,
     context_insights: Optional[str],
-) -> list[dict]:
+) -> list[PromptBlock]:
     context_parts: list[str] = []
     if context_summary:
         context_parts.append(f"Dataset analysis context:\n{context_summary}")
     if context_insights:
         context_parts.append(f"Detailed insights (JSON):\n{context_insights}")
 
+    blocks: list[PromptBlock] = []
     if context_parts:
-        return [
-            {
-                "type": "text",
-                "text": "\n\n".join(context_parts),
-                "cache_control": {"type": "ephemeral"},
-            },
-            {
-                "type": "text",
-                "text": question,
-            },
-        ]
-    return [{"type": "text", "text": question}]
+        blocks.append(PromptBlock("\n\n".join(context_parts), cacheable=True))
+    blocks.append(PromptBlock(question))
+    return blocks

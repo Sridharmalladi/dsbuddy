@@ -123,13 +123,6 @@ class AgenticInsights(BaseModel):
     leakage_risk_columns: list[str] = Field(default_factory=list)
 
 
-class NotebookResponse(BaseModel):
-    """Response for POST /generate-notebook."""
-
-    notebook_json: str
-    cell_count: int
-
-
 class ChatResponse(BaseModel):
     """Response for POST /chat."""
 

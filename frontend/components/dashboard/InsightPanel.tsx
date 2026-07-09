@@ -25,12 +25,24 @@ const PRIMARY_KEYS = ["accuracy", "r2", "auc"];
 function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
   const [selected, setSelected] = useState<string | null>(null);
 
+  const primaryValOf = (m: ModelFitResult) => {
+    const key = PRIMARY_KEYS.find((k) => k in m.metrics);
+    return key != null ? m.metrics[key] : null;
+  };
+  const bestName = scores
+    .filter((m) => !m.error && primaryValOf(m) != null)
+    .reduce<{ name: string; val: number } | null>((best, m) => {
+      const val = primaryValOf(m)!;
+      return !best || val > best.val ? { name: m.model_name, val } : best;
+    }, null)?.name;
+
   return (
     <div className="space-y-2">
       {scores.map((m) => {
         const isSelected = selected === m.model_name;
         const primaryKey = PRIMARY_KEYS.find((k) => k in m.metrics);
         const primaryVal = primaryKey != null ? m.metrics[primaryKey] : null;
+        const isBest = m.model_name === bestName;
 
         return (
           <button
@@ -43,7 +55,9 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
             )}
           >
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-foreground">{m.model_name}</span>
+              <span className={cn("text-xs text-foreground", isBest ? "font-bold" : "font-medium")}>
+                {m.model_name}
+              </span>
               <div className="flex items-center gap-3 shrink-0">
                 {m.error ? (
                   <span className="text-[10px] text-destructive/70">failed</span>
@@ -52,7 +66,12 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
                     {primaryKey && (
                       <span className="text-[9px] uppercase tracking-wide text-muted-foreground/60">{primaryKey}</span>
                     )}
-                    <span className="font-mono text-xs font-semibold text-foreground">
+                    <span
+                      className={cn(
+                        "font-mono text-xs font-semibold",
+                        isBest ? "text-green-600 dark:text-green-400" : "text-foreground"
+                      )}
+                    >
                       {(primaryVal * 100).toFixed(1)}%
                     </span>
                   </span>
@@ -62,9 +81,9 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
             </div>
 
             {!m.error && primaryVal != null && (
-              <div className="mt-2 h-px w-full bg-border overflow-visible">
+              <div className="mt-2 h-1 w-full rounded-full bg-border overflow-hidden">
                 <div
-                  className="h-px bg-foreground/60 transition-all duration-700"
+                  className={cn("h-full rounded-full transition-all duration-700", isBest ? "bg-green-500" : "bg-muted-soft")}
                   style={{ width: `${Math.max(0, Math.min(100, primaryVal * 100))}%` }}
                 />
               </div>
@@ -105,16 +124,6 @@ export function InsightPanel({ insights, modelScores = [] }: InsightPanelProps) 
 
   return (
     <div className="space-y-8">
-
-      {/* AI summary */}
-      <div>
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-          AI Summary
-        </p>
-        <p className="text-sm leading-relaxed text-foreground/80 max-w-2xl">
-          {insights.summary}
-        </p>
-      </div>
 
       {/* Recommendation chips */}
       {allRecs.length > 0 && (

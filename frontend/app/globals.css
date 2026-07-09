@@ -38,6 +38,14 @@
     --sidebar-accent-foreground: oklch(0.09 0.015 265);
     --sidebar-border: oklch(0.918 0.007 256);
     --sidebar-ring: oklch(0.565 0.21 264);
+
+    /* Brand (Slate Studio) — distinct from shadcn's neutral --accent, which
+       ghost buttons/dropdowns/selects already use for hover states. */
+    --brand: #4F63E8;
+    --brand-foreground: #FFFFFF;
+    --brand-soft: rgba(79, 99, 232, 0.10);
+    --brand-text: #3346C4;
+    --muted-soft: #94A3B8;
   }
 
   /* Dark — deep blue-slate, not warm black */
@@ -74,6 +82,12 @@
     --sidebar-accent-foreground: oklch(0.94 0.005 256);
     --sidebar-border: oklch(0.215 0.015 255);
     --sidebar-ring: oklch(0.565 0.21 264);
+
+    --brand: #6B84FF;
+    --brand-foreground: #FFFFFF;
+    --brand-soft: rgba(107, 132, 255, 0.16);
+    --brand-text: #A9B8FF;
+    --muted-soft: #5D6B87;
   }
 
   * {

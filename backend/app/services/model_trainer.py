@@ -34,6 +34,7 @@ from sklearn.model_selection import KFold, StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, OrdinalEncoder
 
+from app.core.dtypes import NUMERIC_DTYPES as _NUMERIC_DTYPES
 from app.models.requests import ProblemType
 from app.models.responses import ModelFitResult
 
@@ -42,12 +43,6 @@ _CV_FOLDS = 3
 _TIMEOUT_SECONDS = 12
 _MIN_ROWS = 20
 _OHE_THRESHOLD = 10  # unique values below this → OneHotEncoder; otherwise OrdinalEncoder
-
-_NUMERIC_DTYPES = frozenset({
-    pl.Float32, pl.Float64,
-    pl.Int8, pl.Int16, pl.Int32, pl.Int64,
-    pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64,
-})
 
 
 # ---------------------------------------------------------------------------

@@ -13,3 +13,5 @@ services:
         value: ""          # leave empty — app falls back to in-memory
       - key: DEBUG
         value: "false"
+      - key: CORS_ORIGINS
+        sync: false        # comma-separated deployed frontend origin(s), e.g. https://your-app.vercel.app

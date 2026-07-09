@@ -13,22 +13,6 @@ class ProblemType(str, Enum):
     unknown = "unknown"
 
 
-class NotebookRequest(BaseModel):
-    """Payload for POST /generate-notebook."""
-
-    context_summary: str = Field(min_length=1, max_length=4000)
-    context_insights: Optional[str] = Field(
-        default=None,
-        max_length=4000,
-        description="JSON-serialised AgenticInsights from /analyze",
-    )
-    filename_hint: str = Field(
-        default="analysis",
-        max_length=64,
-        description="Used as the suggested download filename",
-    )
-
-
 class ChatRequest(BaseModel):
     """Payload for POST /chat."""
 

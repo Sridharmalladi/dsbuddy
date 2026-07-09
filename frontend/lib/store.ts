@@ -4,16 +4,18 @@ import type {
   AnalyzeResponse,
   AuthUser,
   ChatMessage,
-  UploadStep,
+  PendingUpload,
 } from "./types";
 
 interface AnalysisState {
   result: AnalyzeResponse | null;
   analysisId: string | null;
   sessionId: string | null;
-  uploadStep: UploadStep;
+  // Handoff from /upload to /pipeline — see PendingUpload for why this isn't persisted.
+  pendingUpload: PendingUpload | null;
   setResult: (result: AnalyzeResponse, sessionId: string) => void;
-  setUploadStep: (step: UploadStep) => void;
+  setPendingUpload: (upload: PendingUpload) => void;
+  clearPendingUpload: () => void;
   clearResult: () => void;
 }
 
@@ -45,20 +47,20 @@ export const useAppStore = create<AppStore>((set) => ({
   result: null,
   analysisId: null,
   sessionId: null,
-  uploadStep: "idle",
+  pendingUpload: null,
 
   setResult: (result, sessionId) =>
     set({
       result: normalizeResponse(result),
       analysisId: result.analysis_id ?? null,
       sessionId,
-      uploadStep: "done",
     }),
 
-  setUploadStep: (step) => set({ uploadStep: step }),
+  setPendingUpload: (upload) => set({ pendingUpload: upload }),
+  clearPendingUpload: () => set({ pendingUpload: null }),
 
   clearResult: () =>
-    set({ result: null, analysisId: null, sessionId: null, uploadStep: "idle" }),
+    set({ result: null, analysisId: null, sessionId: null }),
 
   // ── Chat ────────────────────────────────────────────────────────────────────
   messages: [],
@@ -87,5 +89,5 @@ export const useAppStore = create<AppStore>((set) => ({
 }));
 
 if (process.env.NODE_ENV === "development" && typeof window !== "undefined") {
-  (window as any).__appStore = useAppStore;
+  (window as unknown as { __appStore: typeof useAppStore }).__appStore = useAppStore;
 }

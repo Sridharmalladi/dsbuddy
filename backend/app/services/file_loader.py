@@ -1,7 +1,6 @@
 """Reads an uploaded file into a Polars DataFrame with upfront validation."""
 
 import io
-from typing import Literal
 
 import polars as pl
 from loguru import logger

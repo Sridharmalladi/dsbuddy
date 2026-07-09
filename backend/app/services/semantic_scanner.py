@@ -7,14 +7,13 @@ the full dataset. max_tokens is capped at 200 to keep cost negligible.
 import json
 from typing import Any
 
-import anthropic
 from loguru import logger
 
 import polars as pl
 
 from app.core.config import settings
-
-_CLIENT = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+from app.services.llm.base import LLMError, PromptBlock
+from app.services.llm.factory import get_provider
 
 _SYSTEM_PROMPT = (
     "You are a data type classifier. "
@@ -42,27 +41,17 @@ def scan(df: pl.DataFrame) -> dict[str, str]:
     logger.debug("Sending semantic scan request to Haiku", payload_keys=list(payload["columns"]))
 
     try:
-        response = _CLIENT.messages.create(
+        raw = get_provider().complete(
             model=settings.llm_class,
             max_tokens=200,
             temperature=0,
-            system=[
-                {
-                    "type": "text",
-                    "text": _SYSTEM_PROMPT,
-                    "cache_control": {"type": "ephemeral"},
-                }
-            ],
-            messages=[{"role": "user", "content": prompt}],
-        )
-    except anthropic.APIStatusError as exc:
-        logger.error("Haiku API error during semantic scan", status=exc.status_code, error=str(exc))
-        return _fallback_labels(df)
-    except anthropic.APIConnectionError as exc:
-        logger.error("Haiku connection error during semantic scan", error=str(exc))
+            system=_SYSTEM_PROMPT,
+            blocks=[PromptBlock(prompt)],
+        ).strip()
+    except LLMError as exc:
+        logger.error("LLM error during semantic scan", error=str(exc))
         return _fallback_labels(df)
 
-    raw = response.content[0].text.strip()
     logger.debug("Semantic scan raw response", raw=raw)
 
     labels = _parse_labels(raw, df)

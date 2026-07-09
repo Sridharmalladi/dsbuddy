@@ -16,6 +16,7 @@ import {
 } from "@/components/dashboard/InsightPanel";
 import { MulticollinearityPanel } from "@/components/dashboard/MulticollinearityPanel";
 import { DataPreviewTable } from "@/components/dashboard/DataPreviewTable";
+import { QualityBadge, deriveQualityTier } from "@/components/dashboard/QualityBadge";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserNav } from "@/components/UserNav";
@@ -59,9 +60,13 @@ export default function DashboardPage() {
   if (!hydrated || !result) return <DashboardSkeleton />;
 
   const { file_info, profile } = result;
+  const avgMissing = profile && profile.columns.length > 0
+    ? profile.columns.reduce((s, c) => s + c.missing_pct, 0) / profile.columns.length
+    : 0;
+  const qualityTier = profile ? deriveQualityTier(avgMissing) : "unknown";
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="font-manrope min-h-screen bg-background flex flex-col">
 
       {/* ── Nav ── */}
       <nav className="flex items-center gap-3 px-6 sm:px-8 py-3.5 border-b border-border sticky top-0 z-30 bg-background/95 backdrop-blur-sm">
@@ -80,23 +85,23 @@ export default function DashboardPage() {
         </span>
 
         {profile && (
-          <span className="hidden sm:inline text-[11px] text-muted-foreground bg-secondary rounded px-2 py-0.5 shrink-0">
+          <span className="hidden sm:inline text-[11px] text-muted-soft bg-secondary rounded-full px-2.5 py-0.5 shrink-0">
             {file_info.row_count.toLocaleString()} rows · {file_info.column_count} cols
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2.5">
           {result.insights && (
-            <span className="hidden sm:inline text-[11px] text-muted-foreground bg-secondary/60 rounded px-2 py-0.5">
+            <span className="hidden sm:inline text-[11px] font-semibold text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/20 rounded-full px-2.5 py-0.5">
               Analysis complete
             </span>
           )}
           <button
             onClick={toggleAssist}
-            className={`text-xs font-medium px-3 py-1.5 rounded-md border transition-all cursor-pointer ${
+            className={`text-xs font-semibold px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
               assistOn
-                ? "bg-foreground text-background border-foreground"
-                : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                ? "bg-brand text-white"
+                : "bg-foreground text-background hover:opacity-85"
             }`}
           >
             Ask AI
@@ -111,6 +116,12 @@ export default function DashboardPage() {
 
         {/* ── Left sidebar — dataset numbers ── */}
         <aside className="hidden lg:block p-6 space-y-6">
+          {profile && (
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-soft mb-2">Quality</p>
+              <QualityBadge tier={qualityTier} />
+            </div>
+          )}
           <ErrorBoundary label="Dataset summary">
             <DatasetSummaryCard result={result} />
           </ErrorBoundary>
@@ -118,6 +129,14 @@ export default function DashboardPage() {
 
         {/* ── Center — insights + charts ── */}
         <main className="min-w-0 p-6 lg:p-8 space-y-8">
+
+          {/* AI summary */}
+          {result.insights?.summary && (
+            <div className="rounded-2xl bg-brand-soft p-6 animate-fade-in-up">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-brand-text mb-2">AI summary</p>
+              <p className="text-[15px] leading-relaxed text-foreground">{result.insights.summary}</p>
+            </div>
+          )}
 
           {/* Data preview */}
           <ErrorBoundary label="Data preview">
@@ -133,7 +152,9 @@ export default function DashboardPage() {
           {/* AI insights */}
           <ErrorBoundary label="AI insights">
             {result.insights ? (
-              <InsightPanel insights={result.insights} modelScores={result.model_scores} />
+              <div className="rounded-xl border border-border p-5">
+                <InsightPanel insights={result.insights} modelScores={result.model_scores} />
+              </div>
             ) : (
               <div className="rounded border border-dashed border-border/60 p-10 text-center text-xs text-muted-foreground">
                 No AI insights — check the backend logs.

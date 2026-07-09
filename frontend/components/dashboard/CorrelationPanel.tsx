@@ -29,7 +29,7 @@ function CorrelationTooltip({ active, payload }: TooltipProps) {
   return (
     <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-md">
       <p className="font-semibold">{column}</p>
-      <p className={`font-mono mt-0.5 ${corr >= 0 ? "text-blue-600 dark:text-blue-400" : "text-orange-600 dark:text-orange-400"}`}>
+      <p className={`font-mono mt-0.5 ${corr >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
         r = {corr >= 0 ? "+" : ""}{corr.toFixed(4)}
       </p>
     </div>
@@ -54,11 +54,11 @@ export function CorrelationPanel({ result }: CorrelationPanelProps) {
           </CardTitle>
           <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
             <span className="flex items-center gap-1">
-              <span className="inline-block h-2 w-3 rounded-sm bg-blue-500" />
+              <span className="inline-block h-2 w-3 rounded-sm bg-green-500" />
               Positive
             </span>
             <span className="flex items-center gap-1">
-              <span className="inline-block h-2 w-3 rounded-sm bg-orange-500" />
+              <span className="inline-block h-2 w-3 rounded-sm bg-red-500" />
               Negative
             </span>
           </div>
@@ -95,7 +95,7 @@ export function CorrelationPanel({ result }: CorrelationPanelProps) {
               {data.map((entry, i) => (
                 <Cell
                   key={i}
-                  fill={entry.correlation >= 0 ? "hsl(217 91% 60%)" : "hsl(25 95% 53%)"}
+                  fill={entry.correlation >= 0 ? "#16a34a" : "#dc2626"}
                   fillOpacity={0.7 + Math.abs(entry.correlation) * 0.3}
                 />
               ))}

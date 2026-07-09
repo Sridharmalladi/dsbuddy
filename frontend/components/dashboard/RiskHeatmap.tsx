@@ -8,9 +8,9 @@ import type { AgenticInsights, RiskSeverity } from "@/lib/types";
 // ── Severity → cell colour ─────────────────────────────────────────────────────
 
 const CELL_STYLES: Record<RiskSeverity, string> = {
-  high: "bg-orange-400 text-white dark:bg-orange-500",
-  medium: "bg-yellow-300 text-yellow-900 dark:bg-yellow-500 dark:text-white",
-  low: "bg-green-200 text-green-900 dark:bg-green-700 dark:text-white",
+  high: "bg-red-500 text-white dark:bg-red-600",
+  medium: "bg-amber-400 text-amber-950 dark:bg-amber-500 dark:text-white",
+  low: "bg-green-300 text-green-950 dark:bg-green-700 dark:text-white",
 };
 
 const SEVERITY_ORDER: RiskSeverity[] = ["high", "medium", "low"];

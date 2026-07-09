@@ -4,18 +4,22 @@ GET  /analyses/{id}/chat — fetch persisted chat history for an analysis.
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
 from app.core.auth import get_current_user
+from app.core.config import settings
+from app.core.rate_limit import rate_limit
 from app.models.requests import ChatRequest
 from app.services import analyses_repo, chat_client
 
 router = APIRouter(tags=["chat"])
 
+_chat_rate_limit = rate_limit("chat", settings.rate_limit_chat_per_minute)
 
-@router.post("/chat/stream")
+
+@router.post("/chat/stream", dependencies=[Depends(_chat_rate_limit)])
 async def chat_stream(
     request: ChatRequest,
     user_id: str = Depends(get_current_user),

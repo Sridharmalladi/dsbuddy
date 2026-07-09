@@ -1,38 +1,28 @@
-"""Native Anthropic SDK reasoning core.
+"""LLM reasoning core — provider-agnostic via app.services.llm.
 
 All dataset statistics are pre-computed by the profiler, graph builder, and
 semantic scanner before any LLM call. The full summary is passed in a single
-prompt; Claude returns structured JSON in one shot (no tool loop).
+prompt; the model returns structured JSON in one shot (no tool loop).
 
 Flow:
   1. Build AnalysisContext from profile + graph + semantic labels + MI scores.
   2. Build a text summary of the dataset (no raw rows).
-  3. Single Anthropic messages.create call — no tools.
-  4. Parse Claude's JSON output with Pydantic.
-  5. On parse failure: retry once with Haiku. On second failure: raise.
+  3. Single provider.complete call — no tools.
+  4. Parse the model's JSON output with Pydantic.
+  5. On parse failure: retry once with the small model. On second failure: raise.
 """
 
 import json
-import re
 from dataclasses import dataclass
-from typing import Any
 
-import anthropic
 from loguru import logger
 from pydantic import ValidationError
 
 from app.core.config import settings
 from app.models.requests import ProblemType
-from app.models.responses import (
-    AgenticInsights,
-    ColumnProfile,
-    DataProfile,
-    FeatureGraph,
-    Insight,
-    Recommendation,
-)
-
-_CLIENT = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+from app.models.responses import AgenticInsights, ColumnProfile, DataProfile, FeatureGraph
+from app.services.llm.base import LLMConnectionError, LLMStatusError, PromptBlock
+from app.services.llm.factory import get_provider
 
 _MAX_TOKENS = 2000
 _SMALL_ROW_THRESHOLD = 50_000
@@ -179,20 +169,13 @@ def _select_model(profile: DataProfile) -> str:
 
 def _single_call(dataset_summary: str, model: str) -> str:
     """Pass the full pre-computed summary and return Claude's raw text response."""
-    response = _CLIENT.messages.create(
+    return get_provider().complete(
         model=model,
         max_tokens=_MAX_TOKENS,
         temperature=0,
-        system=[{"type": "text", "text": _SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
-        messages=[{
-            "role": "user",
-            "content": [{"type": "text", "text": dataset_summary, "cache_control": {"type": "ephemeral"}}],
-        }],
+        system=_SYSTEM_PROMPT,
+        blocks=[PromptBlock(dataset_summary, cacheable=True)],
     )
-    for block in response.content:
-        if hasattr(block, "text"):
-            return block.text
-    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -236,13 +219,12 @@ def _retry_with_haiku(raw: str, dataset_summary: str) -> AgenticInsights:
         f"Fix it to exactly match this schema:\n{schema_hint}\n\n"
         f"Broken JSON:\n{raw}\n\nOutput ONLY valid JSON."
     )
-    response = _CLIENT.messages.create(
+    repaired = get_provider().complete(
         model=settings.llm_class,
         max_tokens=_MAX_TOKENS,
         temperature=0,
-        messages=[{"role": "user", "content": repair_prompt}],
+        blocks=[PromptBlock(repair_prompt)],
     )
-    repaired = response.content[0].text if response.content else ""
     return _parse_insights(repaired)
 
 
@@ -270,10 +252,10 @@ def reason(
     try:
         raw = _single_call(summary, model)
         logger.debug("Raw LLM output", raw=raw[:500])
-    except anthropic.APIStatusError as exc:
+    except LLMStatusError as exc:
         logger.error("API error in reasoning loop", status=exc.status_code, error=str(exc))
         raise
-    except anthropic.APIConnectionError as exc:
+    except LLMConnectionError as exc:
         logger.error("Connection error in reasoning loop", error=str(exc))
         raise
 

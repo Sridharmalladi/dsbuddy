@@ -2,7 +2,7 @@
 GET /analyses/{id} — full analysis detail with chat history.
 """
 
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from loguru import logger

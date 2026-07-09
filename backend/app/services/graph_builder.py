@@ -8,6 +8,7 @@ Detects multicollinearity clusters using Union-Find over high-correlation pairs.
 import polars as pl
 from loguru import logger
 
+from app.core.dtypes import NUMERIC_DTYPES
 from app.models.responses import (
     FeatureGraph,
     GraphEdge,
@@ -167,12 +168,7 @@ def _detect_multicollinearity_clusters(
 
 def _numeric_feature_columns(df: pl.DataFrame, target_column: str) -> list[str]:
     """Return numeric columns excluding the target."""
-    numeric_dtypes = {
-        pl.Float32, pl.Float64,
-        pl.Int8, pl.Int16, pl.Int32, pl.Int64,
-        pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64,
-    }
     return [
         c for c in df.columns
-        if c != target_column and df[c].dtype in numeric_dtypes
+        if c != target_column and df[c].dtype in NUMERIC_DTYPES
     ]

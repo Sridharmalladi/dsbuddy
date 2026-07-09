@@ -11,6 +11,7 @@ from loguru import logger
 from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
 
 from app.core.config import settings
+from app.core.dtypes import NUMERIC_DTYPES as _NUMERIC_DTYPES
 from app.models.requests import ProblemType
 from app.models.responses import (
     ClassDistribution,
@@ -31,12 +32,6 @@ _MAX_CLASSIFICATION_CARDINALITY = 20
 
 # Minimum valid-pair count for Pearson correlation to be meaningful
 _MIN_CORR_PAIRS = 30
-
-_NUMERIC_DTYPES = frozenset({
-    pl.Float32, pl.Float64,
-    pl.Int8, pl.Int16, pl.Int32, pl.Int64,
-    pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64,
-})
 
 
 def resolve_problem_type(df: pl.DataFrame, target_column: str, problem_type: ProblemType) -> ProblemType:
@@ -197,7 +192,6 @@ def _top_correlations(df: pl.DataFrame, target_column: str) -> list[CorrelationE
         logger.debug("Target is non-numeric, skipping correlations", target=target_column)
         return []
 
-    target_f = target.drop_nulls().cast(pl.Float64)
     edges: list[CorrelationEdge] = []
 
     for col in df.columns:

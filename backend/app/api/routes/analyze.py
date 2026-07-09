@@ -5,13 +5,13 @@ import json
 import math
 from typing import Annotated, AsyncGenerator, Optional
 
-import anthropic
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
 from app.core.auth import get_current_user
 from app.core.config import settings
+from app.core.rate_limit import rate_limit
 from app.models.requests import ProblemType
 from app.models.responses import AnalyzeResponse, FileInfo
 from app.services import analyses_repo
@@ -20,10 +20,14 @@ from app.services import llm_client
 from app.services import profiler as profiler_svc
 from app.services import semantic_scanner as scanner_svc
 from app.services import model_trainer
+from app.services.llm.base import LLMConnectionError, LLMRateLimitError, LLMStatusError
+from app.services.pipeline import StageTracker
 from app.services.profiler import resolve_problem_type
 from app.services.file_loader import load_dataframe
 
 router = APIRouter(prefix="/analyze", tags=["analyze"])
+
+_analyze_rate_limit = rate_limit("analyze", settings.rate_limit_analyze_per_minute)
 
 
 def _sse(step: str, message: str, data: str | None = None) -> str:
@@ -54,30 +58,41 @@ async def _stream(
         logger.info("Problem type resolved", requested=problem_type, resolved=resolved_type)
 
         # Step 1 — semantic scanning
-        yield _sse("scanning", "Labeling columns with Claude Haiku...")
+        stage = StageTracker("scanning")
+        yield stage.start("Labeling columns with Claude Haiku...")
         semantic_labels = await asyncio.to_thread(scanner_svc.scan, df)
-        yield _sse("scanning_done", "Column labels ready")
+        yield stage.done("Column labels ready", metadata={"columns_labeled": len(semantic_labels)})
 
         # Step 2 — statistical profiling
-        yield _sse("profiling", "Computing statistical profile...")
+        stage = StageTracker("profiling")
+        yield stage.start("Computing statistical profile...")
         data_profile = await asyncio.to_thread(
             profiler_svc.profile, df, target_column, resolved_type, pre_sampled
         )
-        yield _sse("profiling_done", "Statistics computed")
+        yield stage.done(
+            "Statistics computed",
+            metadata={"duplicate_pct": data_profile.duplicate_pct, "sampled": data_profile.sampled},
+        )
 
         # Step 3 — feature graph
-        yield _sse("graph", "Mapping feature relationships...")
+        stage = StageTracker("graph")
+        yield stage.start("Mapping feature relationships...")
         feature_graph = await asyncio.to_thread(graph_svc.build_graph, df, target_column)
-        yield _sse("graph_done", "Feature graph ready")
+        yield stage.done(
+            "Feature graph ready",
+            metadata={"edges": len(feature_graph.edges), "clusters": len(feature_graph.multicollinearity_clusters)},
+        )
 
         # Step 4 — model training (uses resolved_type — no re-detection in trainer)
-        yield _sse("training", "Training models and measuring accuracy...")
+        stage = StageTracker("training")
+        yield stage.start("Training models and measuring accuracy...")
         model_scores = await asyncio.to_thread(model_trainer.train, df, target_column, resolved_type)
-        yield _sse("training_done", f"Trained {len(model_scores)} models")
+        yield stage.done(f"Trained {len(model_scores)} models", metadata={"model_count": len(model_scores)})
 
-        # Step 5 — LLM reasoning
+        # Step 5 — LLM reasoning (non-fatal: pipeline continues without insights on failure)
         agentic_insights = None
-        yield _sse("reasoning", "Claude Sonnet is thinking...")
+        stage = StageTracker("reasoning")
+        yield stage.start("Claude Sonnet is thinking...")
         try:
             agentic_insights = await asyncio.to_thread(
                 llm_client.reason,
@@ -87,12 +102,16 @@ async def _stream(
                 target_column=target_column,
                 problem_type=resolved_type,
             )
-        except anthropic.RateLimitError:
+            yield stage.done("AI insights ready", metadata={"insight_count": len(agentic_insights.insights)})
+        except LLMRateLimitError:
             logger.warning("Rate limit hit during reasoning — insights skipped")
-        except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
+            yield stage.error("AI provider rate limit reached — continuing without insights", "rate_limited")
+        except (LLMStatusError, LLMConnectionError) as exc:
             logger.warning("Agentic reasoning skipped", error=str(exc))
+            yield stage.error("AI insights unavailable — continuing without them", str(exc)[:200])
         except ValueError as exc:
             logger.error("Insights parse failed after retry", error=str(exc))
+            yield stage.error("AI insights unavailable — continuing without them", str(exc)[:200])
 
         # Build preview rows — sanitize non-JSON-safe floats
         preview_rows = _safe_preview(df.head(20).to_dicts())
@@ -139,7 +158,7 @@ def _safe_preview(rows: list[dict]) -> list[dict]:
     return out
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(_analyze_rate_limit)])
 async def analyze(
     file: Annotated[UploadFile, File(description="CSV, XLSX, or Parquet dataset")],
     target_column: Annotated[str, Form(description="Name of the prediction target column")],

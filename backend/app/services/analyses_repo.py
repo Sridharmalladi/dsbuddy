@@ -4,56 +4,18 @@ All writes/reads go through the service-role client but always include
 user_id in WHERE clauses — belt-and-suspenders on top of RLS.
 """
 
-import json
 from typing import Any, Optional
-from uuid import UUID
 
 from loguru import logger
 from postgrest.exceptions import APIError
 
-from app.models.responses import AgenticInsights, AnalyzeResponse, FeatureGraph
+from app.models.responses import AnalyzeResponse
 from app.services.supabase_client import get_client
 
 
 # ---------------------------------------------------------------------------
 # Analyses
 # ---------------------------------------------------------------------------
-
-def save_analysis(user_id: str, result: AnalyzeResponse) -> str:
-    """Insert one row into `analyses` and return its uuid string.
-
-    Returns empty string on failure — callers log the error but don't crash
-    the response. The analysis result has already been computed and streamed;
-    a DB write failure shouldn't undo the user's analysis.
-    """
-    fi = result.file_info
-    insights = result.insights
-    quality_score = _derive_quality_score(insights)
-    summary = insights.summary if insights else ""
-
-    row: dict[str, Any] = {
-        "user_id": user_id,
-        "filename": fi.filename,
-        "target_column": "",  # populated below from AnalyzeResponse when available
-        "problem_type": "unknown",
-        "row_count": fi.row_count,
-        "column_count": fi.column_count,
-        "quality_score": quality_score,
-        "summary": summary,
-        "full_insights": insights.model_dump() if insights else None,
-        "graph": result.graph.model_dump() if result.graph else None,
-    }
-
-    try:
-        client = get_client()
-        resp = client.table("analyses").insert(row).execute()
-        record_id: str = resp.data[0]["id"]
-        logger.info("Analysis saved to Supabase", analysis_id=record_id, user_id=user_id)
-        return record_id
-    except (APIError, Exception) as exc:
-        logger.error("Failed to save analysis", error=str(exc), user_id=user_id)
-        return ""
-
 
 def save_analysis_with_meta(
     user_id: str,
@@ -62,7 +24,12 @@ def save_analysis_with_meta(
     problem_type: str,
     domain: Optional[str],
 ) -> str:
-    """Like save_analysis but includes target/problem_type/domain metadata."""
+    """Insert one row into `analyses` with target/problem_type/domain metadata.
+
+    Returns empty string on failure — callers log the error but don't crash
+    the response. The analysis result has already been computed and streamed;
+    a DB write failure shouldn't undo the user's analysis.
+    """
     fi = result.file_info
     insights = result.insights
     quality_score = _derive_quality_score(insights)

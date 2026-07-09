@@ -11,6 +11,8 @@ const config: Config = {
   	extend: {
   		fontFamily: {
   			display: ["var(--font-display)", "system-ui", "sans-serif"],
+  			heading: ["var(--font-heading)", "var(--font-display)", "system-ui", "sans-serif"],
+  			manrope: ["var(--font-manrope)", "system-ui", "sans-serif"],
   		},
   		colors: {
   			background: 'var(--background)',
@@ -33,11 +35,18 @@ const config: Config = {
   			},
   			muted: {
   				DEFAULT: 'var(--muted)',
-  				foreground: 'var(--muted-foreground)'
+  				foreground: 'var(--muted-foreground)',
+  				soft: 'var(--muted-soft)'
   			},
   			accent: {
   				DEFAULT: 'var(--accent)',
   				foreground: 'var(--accent-foreground)'
+  			},
+  			brand: {
+  				DEFAULT: 'var(--brand)',
+  				foreground: 'var(--brand-foreground)',
+  				soft: 'var(--brand-soft)',
+  				text: 'var(--brand-text)'
   			},
   			destructive: {
   				DEFAULT: 'var(--destructive)'
