@@ -8,7 +8,53 @@
       "Bash(echo \"backend-pid=$!\")",
       "Bash(curl -s --max-time 5 http://localhost:3000/upload)",
       "Bash(curl -s --max-time 5 http://localhost:8000/health)",
-      "Bash(open http://localhost:3000/upload)"
+      "Bash(open http://localhost:3000/upload)",
+      "Bash(head -60 ~/.claude/plugins/cache/cascade-content-creation-misc-1/nextlevelbuilder-ui-ux-pro-max-skill-2/2.6.2/.claude/skills/ui-ux-pro-max/SKILL.md 2>/dev/null)",
+      "Read(//Users/sridharmalladi/.claude/plugins/cache/cascade-content-creation-misc-1/nextlevelbuilder-ui-ux-pro-max-skill-2/2.6.2/.claude/skills/ui-ux-pro-max/**)",
+      "mcp__plugin_playwright_playwright__browser_navigate",
+      "mcp__plugin_playwright_playwright__browser_click",
+      "mcp__plugin_playwright_playwright__browser_snapshot",
+      "Bash(curl -s http://localhost:3000/)",
+      "mcp__plugin_playwright_playwright__browser_take_screenshot",
+      "mcp__plugin_playwright_playwright__browser_evaluate",
+      "mcp__plugin_playwright_playwright__browser_network_requests"
     ]
+  },
+  "enabledPlugins": {
+    "nextlevelbuilder-ui-ux-pro-max-skill-2@cascade-content-creation-misc-1": true,
+    "andrej-karpathy-skills@karpathy-skills": true,
+    "frontend-design@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true,
+    "commit-commands@claude-plugins-official": true,
+    "feature-dev@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true,
+    "nextjs-expert@buildwithclaude": true
+  },
+  "extraKnownMarketplaces": {
+    "cascade-content-creation-misc-1": {
+      "source": {
+        "source": "github",
+        "repo": "joshuarweaver/cascade-content-creation-misc-1"
+      }
+    },
+    "karpathy-skills": {
+      "source": {
+        "source": "github",
+        "repo": "multica-ai/andrej-karpathy-skills"
+      }
+    },
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    },
+    "buildwithclaude": {
+      "source": {
+        "source": "github",
+        "repo": "davepoon/buildwithclaude"
+      }
+    }
   }
 }
