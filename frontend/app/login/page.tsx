@@ -106,7 +106,7 @@ function LoginForm() {
     try {
       const { error: authError } = await getSupabaseClient().auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: `${window.location.origin}${next}` },
+        options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
       });
       if (authError) throw authError;
     } catch (err: unknown) {

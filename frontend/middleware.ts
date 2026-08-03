@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
-const PUBLIC_PATHS = new Set(["/login", "/signup"]);
+const PUBLIC_PATHS = new Set(["/login", "/signup", "/auth/callback"]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -50,6 +50,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     // Protect everything except static files, api routes, and public pages
-    "/((?!_next/static|_next/image|favicon.ico|login|signup).*)",
+    "/((?!_next/static|_next/image|favicon.ico|login|signup|auth/callback).*)",
   ],
 };
