@@ -1,9 +1,15 @@
 -- Run this in the new Supabase project's SQL editor (Database → SQL Editor).
 -- Matches the shape backend/app/services/analyses_repo.py already assumes.
+--
+-- No login in this app — every row is written under one fixed anonymous
+-- user_id (backend/app/core/auth.py). Supabase here is just the database,
+-- not the auth provider, so user_id has no FK to auth.users and there's
+-- no RLS — the service-role key is the only credential that ever touches
+-- these tables.
 
 create table if not exists public.analyses (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null default '00000000-0000-0000-0000-000000000000',
   filename text not null,
   target_column text not null default '',
   problem_type text not null default 'unknown',
@@ -20,7 +26,7 @@ create table if not exists public.analyses (
 create table if not exists public.chat_messages (
   id uuid primary key default gen_random_uuid(),
   analysis_id uuid not null references public.analyses(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null default '00000000-0000-0000-0000-000000000000',
   role text not null check (role in ('user', 'assistant')),
   content text not null,
   created_at timestamptz not null default now()
@@ -28,20 +34,3 @@ create table if not exists public.chat_messages (
 
 create index if not exists analyses_user_id_idx on public.analyses(user_id);
 create index if not exists chat_messages_analysis_id_idx on public.chat_messages(analysis_id);
-
-alter table public.analyses enable row level security;
-alter table public.chat_messages enable row level security;
-
--- Backend writes/reads use the service-role key (bypasses RLS) but always
--- filters by user_id in every query as belt-and-suspenders. These policies
--- are the real security boundary if that ever lapses, or if the anon key
--- is ever used to query these tables directly from the client.
-create policy "Users manage their own analyses"
-  on public.analyses for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
-
-create policy "Users manage their own chat messages"
-  on public.chat_messages for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);

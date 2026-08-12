@@ -9,7 +9,6 @@ import { listAnalyses, getAnalysis } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 import type { FullAnalysis, HistoryAnalysis } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { UserNav } from "@/components/UserNav";
 import { QualityBadge, type QualityTier } from "@/components/dashboard/QualityBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CalendarIcon, DatabaseIcon, ArrowRightIcon, UploadIcon } from "lucide-react";
@@ -168,7 +167,6 @@ export default function HistoryPage() {
         </Link>
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          <UserNav />
         </div>
       </nav>
 

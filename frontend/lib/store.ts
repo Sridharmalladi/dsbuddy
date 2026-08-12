@@ -2,7 +2,6 @@ import { create } from "zustand";
 import { normalizeResponse } from "./normalize";
 import type {
   AnalyzeResponse,
-  AuthUser,
   ChatMessage,
   PendingUpload,
 } from "./types";
@@ -35,12 +34,7 @@ interface GraphState {
   setSelectedFeature: (feature: string | null) => void;
 }
 
-interface AuthState {
-  user: AuthUser | null;
-  setUser: (user: AuthUser | null) => void;
-}
-
-type AppStore = AnalysisState & ChatState & GraphState & AuthState;
+type AppStore = AnalysisState & ChatState & GraphState;
 
 export const useAppStore = create<AppStore>((set) => ({
   // ── Analysis ────────────────────────────────────────────────────────────────
@@ -82,10 +76,6 @@ export const useAppStore = create<AppStore>((set) => ({
   // ── Graph ───────────────────────────────────────────────────────────────────
   selectedFeature: null,
   setSelectedFeature: (feature) => set({ selectedFeature: feature }),
-
-  // ── Auth ────────────────────────────────────────────────────────────────────
-  user: null,
-  setUser: (user) => set({ user }),
 }));
 
 if (process.env.NODE_ENV === "development" && typeof window !== "undefined") {

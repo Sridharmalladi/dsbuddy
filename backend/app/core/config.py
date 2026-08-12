@@ -43,8 +43,6 @@ class Settings(BaseSettings):
 
     supabase_url: str = ""
     supabase_service_key: str = ""
-    # Supabase signs JWTs with this secret — verify locally to avoid network round-trip
-    jwt_secret: str = ""
 
     model_config = {
         "env_file": ".env",

@@ -11,4 +11,3 @@ python-multipart==0.0.18
 openpyxl==3.1.5
 pyarrow==18.1.0
 supabase==2.10.0
-python-jose[cryptography]==3.3.0

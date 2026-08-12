@@ -10,7 +10,6 @@ import { Label } from "@/components/ui/label";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { UserNav } from "@/components/UserNav";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 
@@ -72,7 +71,6 @@ export default function UploadPage() {
         </Link>
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          <UserNav />
         </div>
       </nav>
 

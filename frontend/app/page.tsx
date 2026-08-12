@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { UserNav } from "@/components/UserNav";
 import {
   Accordion,
   AccordionContent,
@@ -48,7 +47,6 @@ export default function LandingPage() {
             FAQ
           </button>
           <ThemeToggle />
-          <UserNav />
           <Link
             href="/upload"
             className="rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background hover:opacity-85 transition-opacity whitespace-nowrap"

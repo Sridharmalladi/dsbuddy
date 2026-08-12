@@ -19,5 +19,3 @@ services:
         sync: false        # Supabase project URL, e.g. https://xxxx.supabase.co
       - key: SUPABASE_SERVICE_KEY
         sync: false        # Supabase service_role key (Project Settings -> API)
-      - key: JWT_SECRET
-        sync: false        # Supabase JWT secret (Project Settings -> API -> JWT Settings)

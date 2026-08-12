@@ -145,13 +145,6 @@ export interface AnalyzeResponse {
   analysis_id?: string;
 }
 
-// ── Auth ───────────────────────────────────────────────────────────────────────
-
-export interface AuthUser {
-  id: string;
-  email: string | undefined;
-}
-
 // ── History ────────────────────────────────────────────────────────────────────
 
 export interface HistoryAnalysis {
