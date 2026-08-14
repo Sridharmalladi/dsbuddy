@@ -1,11 +1,11 @@
 -- Run this in the new Supabase project's SQL editor (Database → SQL Editor).
 -- Matches the shape backend/app/services/analyses_repo.py already assumes.
 --
--- No login in this app — every row is written under one fixed anonymous
--- user_id (backend/app/core/auth.py). Supabase here is just the database,
--- not the auth provider, so user_id has no FK to auth.users and there's
--- no RLS — the service-role key is the only credential that ever touches
--- these tables.
+-- No login in this app — user_id is a random id issued in a cookie on
+-- first visit (backend/app/core/auth.py), not a real account. Supabase
+-- here is just the database, not the auth provider, so user_id has no FK
+-- to auth.users and there's no RLS — the service-role key is the only
+-- credential that ever touches these tables.
 
 create table if not exists public.analyses (
   id uuid primary key default gen_random_uuid(),

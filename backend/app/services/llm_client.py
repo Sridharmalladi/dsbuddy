@@ -20,7 +20,7 @@ from pydantic import ValidationError
 
 from app.core.config import settings
 from app.models.requests import ProblemType
-from app.models.responses import AgenticInsights, ColumnProfile, DataProfile, FeatureGraph
+from app.models.responses import AgenticInsights, ColumnProfile, DataProfile, FeatureGraph, LeakageEvidence
 from app.services.llm.base import LLMConnectionError, LLMStatusError, PromptBlock
 from app.services.llm.factory import get_provider
 
@@ -36,6 +36,14 @@ _SYSTEM_PROMPT = """You are an expert data scientist. \
 You receive a complete statistical profile of a dataset — column types, \
 missingness, correlations, mutual information scores, and multicollinearity clusters. \
 You never see raw data rows.
+
+If the summary includes a "Computed leakage signals" section, those columns were
+already detected by a deterministic check (correlation, single-feature predictive
+power, or identifier-like cardinality) — not a guess. Report each one as a
+high-severity insight with type "leakage_risk", explaining in plain English why it
+leaks using the given evidence. Do not report leakage_risk for any column NOT in
+that section, and if the section is absent or empty, do not report leakage_risk at
+all — never infer leakage from correlation/MI numbers yourself.
 
 Analyse the profile and respond with ONLY a JSON object matching this exact schema:
 {
@@ -56,8 +64,7 @@ Analyse the profile and respond with ONLY a JSON object matching this exact sche
       "rationale": "why this improves the model"
     }
   ],
-  "suggested_models": ["e.g. RandomForest", "XGBoost"],
-  "leakage_risk_columns": []
+  "suggested_models": ["e.g. RandomForest", "XGBoost"]
 }
 Output ONLY valid JSON — no markdown fences, no explanation."""
 
@@ -109,6 +116,7 @@ def _build_dataset_summary(
     ctx: AnalysisContext,
     target_column: str,
     problem_type: ProblemType,
+    leakage_evidence: list[LeakageEvidence],
 ) -> str:
     lines: list[str] = [
         f"Dataset: {ctx.sample_rows} rows, {len(ctx.col_profiles)} columns",
@@ -146,6 +154,11 @@ def _build_dataset_summary(
         lines += ["", "Multicollinearity clusters:"]
         for cl in ctx.graph.multicollinearity_clusters:
             lines.append(f"  {cl.columns}  max_corr={cl.max_correlation:.4f}")
+
+    if leakage_evidence:
+        lines += ["", "Computed leakage signals (already detected — explain these, don't invent others):"]
+        for ev in leakage_evidence:
+            lines.append(f"  {ev.column}: {ev.reason} ({ev.evidence}) — {ev.detail}")
 
     return "\n".join(lines)
 
@@ -211,7 +224,7 @@ def _retry_with_haiku(raw: str, dataset_summary: str) -> AgenticInsights:
         '{"summary":"...","insights":[{"type":"...","severity":"high|medium|low",'
         '"columns":[],"message":"..."}],"recommendations":[{"category":"...",'
         '"action":"...","columns":[],"rationale":"..."}],'
-        '"suggested_models":[],"leakage_risk_columns":[]}'
+        '"suggested_models":[]}'
     )
     repair_prompt = (
         f"Dataset context (for reference):\n{dataset_summary}\n\n"
@@ -238,16 +251,22 @@ def reason(
     semantic_labels: dict[str, str],
     target_column: str,
     problem_type: ProblemType,
+    leakage_evidence: list[LeakageEvidence] | None = None,
 ) -> AgenticInsights:
     """Run one-shot reasoning and return structured insights.
 
+    leakage_risk_columns on the result is always overwritten from
+    leakage_evidence (the deterministic detector) regardless of what the LLM
+    returned — that field is never LLM-controlled.
+
     Raises ValueError if JSON parsing fails even after one Haiku retry.
     """
+    leakage_evidence = leakage_evidence or []
     logger.info("Agentic reasoning started", target=target_column, problem_type=problem_type.value)
 
     ctx = _build_context(profile, graph, semantic_labels, target_column, problem_type)
     model = _select_model(profile)
-    summary = _build_dataset_summary(ctx, target_column, problem_type)
+    summary = _build_dataset_summary(ctx, target_column, problem_type, leakage_evidence)
 
     try:
         raw = _single_call(summary, model)
@@ -267,6 +286,8 @@ def reason(
         except ValueError as exc:
             logger.error("JSON parse failed after retry", error=str(exc))
             raise
+
+    insights.leakage_risk_columns = [ev.column for ev in leakage_evidence]
 
     logger.info("Agentic reasoning complete", insights_count=len(insights.insights))
     return insights

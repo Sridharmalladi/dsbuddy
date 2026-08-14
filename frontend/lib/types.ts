@@ -129,6 +129,19 @@ export interface ModelFitResult {
   metrics: Record<string, number>;
   fit_time_seconds: number;
   error: string | null;
+  // True for the DummyClassifier/DummyRegressor row — what a model has to
+  // beat to be doing anything better than guessing the majority class / mean.
+  is_baseline: boolean;
+}
+
+// ── Leakage detection ──────────────────────────────────────────────────────────
+
+// Computed by backend/app/services/leakage.py — never LLM-guessed.
+export interface LeakageEvidence {
+  column: string;
+  reason: "near_perfect_correlation" | "near_perfect_single_feature_score" | "identifier_like_cardinality";
+  evidence: number;
+  detail: string;
 }
 
 // ── Top-level Analyze Response ─────────────────────────────────────────────────
@@ -140,6 +153,7 @@ export interface AnalyzeResponse {
   semantic_labels: Record<string, string> | null;
   insights: AgenticInsights | null;
   model_scores: ModelFitResult[];
+  leakage_evidence: LeakageEvidence[];
   preview_rows: Record<string, unknown>[];
   // Populated by backend after saving to Supabase
   analysis_id?: string;

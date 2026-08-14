@@ -3,8 +3,16 @@
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Term } from "@/components/Term";
-import type { AgenticInsights, Insight, ModelFitResult, Recommendation } from "@/lib/types";
+import type { AgenticInsights, Insight, LeakageEvidence, ModelFitResult, Recommendation } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+const LEAKAGE_REASON_LABEL: Record<LeakageEvidence["reason"], string> = {
+  near_perfect_correlation: "correlation",
+  near_perfect_single_feature_score: "single-feature score",
+  identifier_like_cardinality: "id-like column",
+};
+
+const BEATS_BASELINE_THRESHOLD = 3; // percentage points
 
 const SEVERITY_DOT: Record<string, string> = {
   high: "bg-red-500",
@@ -29,15 +37,35 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
     const key = PRIMARY_KEYS.find((k) => k in m.metrics);
     return key != null ? m.metrics[key] : null;
   };
-  const bestName = scores
-    .filter((m) => !m.error && primaryValOf(m) != null)
+
+  const baseline = scores.find((m) => m.is_baseline && !m.error && primaryValOf(m) != null);
+  const baselineVal = baseline ? primaryValOf(baseline) : null;
+
+  const best = scores
+    .filter((m) => !m.is_baseline && !m.error && primaryValOf(m) != null)
     .reduce<{ name: string; val: number } | null>((best, m) => {
       const val = primaryValOf(m)!;
       return !best || val > best.val ? { name: m.model_name, val } : best;
-    }, null)?.name;
+    }, null);
+  const bestName = best?.name;
+  const delta = best != null && baselineVal != null ? (best.val - baselineVal) * 100 : null;
 
   return (
     <div className="space-y-2">
+      {delta != null && (
+        <div
+          className={cn(
+            "rounded border px-3 py-2 text-[11px] leading-relaxed mb-1",
+            delta < BEATS_BASELINE_THRESHOLD
+              ? "border-amber-300/50 bg-amber-500/8 text-amber-700 dark:text-amber-400"
+              : "border-green-300/40 bg-green-500/8 text-green-700 dark:text-green-400"
+          )}
+        >
+          {delta < BEATS_BASELINE_THRESHOLD
+            ? `Best model (${best!.name}) only beats the baseline by ${delta.toFixed(1)} pts — may not be finding real signal.`
+            : `Best model (${best!.name}) beats the baseline by +${delta.toFixed(1)} pts.`}
+        </div>
+      )}
       {scores.map((m) => {
         const isSelected = selected === m.model_name;
         const primaryKey = PRIMARY_KEYS.find((k) => k in m.metrics);
@@ -50,13 +78,19 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
             onClick={() => setSelected(isSelected ? null : m.model_name)}
             className={cn(
               "w-full text-left rounded border px-3 py-2.5 transition-all",
+              m.is_baseline && "border-dashed",
               isSelected ? "border-foreground/30 bg-secondary" : "border-border/50 hover:border-foreground/20 hover:bg-secondary/60",
               m.error && "opacity-50"
             )}
           >
             <div className="flex items-center justify-between gap-3">
-              <span className={cn("text-xs text-foreground", isBest ? "font-bold" : "font-medium")}>
+              <span className={cn("text-xs text-foreground flex items-center gap-1.5", isBest ? "font-bold" : "font-medium")}>
                 {m.model_name}
+                {m.is_baseline && (
+                  <span className="text-[9px] font-normal uppercase tracking-wide text-muted-foreground/60 border border-border/60 rounded px-1 py-px">
+                    baseline
+                  </span>
+                )}
               </span>
               <div className="flex items-center gap-3 shrink-0">
                 {m.error ? (
@@ -111,16 +145,24 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 interface InsightPanelProps {
-  insights: AgenticInsights;
+  insights: AgenticInsights | null;
   modelScores?: ModelFitResult[];
+  leakageEvidence?: LeakageEvidence[];
 }
 
-export function InsightPanel({ insights, modelScores = [] }: InsightPanelProps) {
-  const allInsights = insights.insights ?? [];
-  const allRecs = insights.recommendations ?? [];
-  const leakageCols = insights.leakage_risk_columns ?? [];
+export function InsightPanel({ insights, modelScores = [], leakageEvidence = [] }: InsightPanelProps) {
+  const allInsights = insights?.insights ?? [];
+  const allRecs = insights?.recommendations ?? [];
   const highInsights = allInsights.filter((i) => i.severity === "high");
   const otherInsights = allInsights.filter((i) => i.severity !== "high");
+
+  if (!insights && modelScores.length === 0 && leakageEvidence.length === 0) {
+    return (
+      <div className="rounded border border-dashed border-border/60 p-10 text-center text-xs text-muted-foreground">
+        No AI insights — check the backend logs.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -163,17 +205,26 @@ export function InsightPanel({ insights, modelScores = [] }: InsightPanelProps) 
         </div>
       )}
 
-      {/* Leakage risk */}
-      {leakageCols.length > 0 && (
+      {/* Leakage risk — computed by a deterministic detector, not LLM-guessed */}
+      {leakageEvidence.length > 0 && (
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">
             <Term name="leakage">Leakage risk</Term>
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {leakageCols.map((col) => (
-              <span key={col} className="rounded border border-red-300/40 bg-red-500/8 px-2 py-0.5 font-mono text-[11px] text-red-600 dark:text-red-400">
-                {col}
-              </span>
+          <p className="text-[11px] text-muted-foreground/60 mb-3">
+            Computed statistically, not AI-guessed — each one below is a threshold check, not an opinion.
+          </p>
+          <div className="space-y-2">
+            {leakageEvidence.map((ev) => (
+              <div key={ev.column} className="rounded border border-red-300/40 bg-red-500/8 px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-red-600 dark:text-red-400">{ev.column}</span>
+                  <span className="text-[10px] font-mono text-red-600/70 dark:text-red-400/70 shrink-0">
+                    {LEAKAGE_REASON_LABEL[ev.reason]} · {ev.evidence}
+                  </span>
+                </div>
+                <p className="text-[11px] text-foreground/70 mt-1 leading-relaxed">{ev.detail}</p>
+              </div>
             ))}
           </div>
         </div>
@@ -183,10 +234,10 @@ export function InsightPanel({ insights, modelScores = [] }: InsightPanelProps) 
       {modelScores.length > 0 && (
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">
-            Baseline models
+            Models
           </p>
           <p className="text-[11px] text-muted-foreground/60 mb-3">
-            <Term name="cross-validation">3-fold CV</Term> · click a row for all metrics
+            <Term name="held-out test set">Held-out 20% test set</Term> — fit on the other 80%, scored on rows never seen during training · click a row for all metrics
           </p>
           <ModelScoresPanel scores={modelScores} />
         </div>

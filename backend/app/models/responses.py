@@ -120,7 +120,25 @@ class AgenticInsights(BaseModel):
     insights: list[Insight] = Field(default_factory=list)
     recommendations: list[Recommendation] = Field(default_factory=list)
     suggested_models: list[str] = Field(default_factory=list)
+    # Always overwritten from the computed `leakage_evidence` list after the
+    # LLM call — kept as a plain string list here for convenience, but the
+    # LLM never controls its contents. See AnalyzeResponse.leakage_evidence
+    # for the actual detected-and-why data.
     leakage_risk_columns: list[str] = Field(default_factory=list)
+
+
+class LeakageEvidence(BaseModel):
+    """One column flagged by the deterministic leakage detector — computed,
+    never LLM-guessed. See app/services/leakage.py."""
+
+    column: str
+    reason: Literal[
+        "near_perfect_correlation",
+        "near_perfect_single_feature_score",
+        "identifier_like_cardinality",
+    ]
+    evidence: float
+    detail: str
 
 
 class ChatResponse(BaseModel):
@@ -132,12 +150,15 @@ class ChatResponse(BaseModel):
 
 
 class ModelFitResult(BaseModel):
-    """Cross-validated score for one sklearn model."""
+    """Held-out test set score for one sklearn model (see model_trainer.py —
+    each model is fit on an 80% train split and scored on the untouched 20%
+    test split, not on training-fold cross-validation)."""
 
     model_name: str
     metrics: dict[str, float]
     fit_time_seconds: float
     error: Optional[str] = None
+    is_baseline: bool = False
 
 
 class AnalyzeResponse(BaseModel):
@@ -149,4 +170,7 @@ class AnalyzeResponse(BaseModel):
     graph: Optional[FeatureGraph] = None
     insights: Optional[AgenticInsights] = None
     model_scores: list[ModelFitResult] = Field(default_factory=list)
+    # Populated independent of whether the LLM call succeeds — a deterministic
+    # detector, not a guess. See app/services/leakage.py.
+    leakage_evidence: list[LeakageEvidence] = Field(default_factory=list)
     preview_rows: list[dict[str, object]] = Field(default_factory=list)

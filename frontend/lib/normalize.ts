@@ -70,6 +70,7 @@ export function normalizeResponse(raw: AnalyzeResponse): AnalyzeResponse {
       : null,
     semantic_labels: raw.semantic_labels ?? null,
     model_scores: raw.model_scores ?? [],
+    leakage_evidence: raw.leakage_evidence ?? [],
     preview_rows: raw.preview_rows ?? [],
   };
 }

@@ -80,6 +80,7 @@ export async function* analyzeDatasetStream(
 
   const res = await fetch(`${API_V1}/analyze`, {
     method: "POST",
+    credentials: "include",
     body: form,
   });
 
@@ -123,6 +124,7 @@ export async function* sendChatMessageStream(
 ): AsyncGenerator<ChatStreamEvent> {
   const res = await fetch(`${API_V1}/chat/stream`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
@@ -153,16 +155,16 @@ export async function* sendChatMessageStream(
 }
 
 export async function listAnalyses(): Promise<HistoryAnalysis[]> {
-  const res = await fetch(`${API_V1}/analyses`);
+  const res = await fetch(`${API_V1}/analyses`, { credentials: "include" });
   return handleResponse<HistoryAnalysis[]>(res);
 }
 
 export async function getAnalysis(id: string): Promise<FullAnalysis> {
-  const res = await fetch(`${API_V1}/analyses/${id}`);
+  const res = await fetch(`${API_V1}/analyses/${id}`, { credentials: "include" });
   return handleResponse<FullAnalysis>(res);
 }
 
 export async function getChatHistory(analysisId: string): Promise<Array<{ role: string; content: string; created_at: string }>> {
-  const res = await fetch(`${API_V1}/analyses/${analysisId}/chat`);
+  const res = await fetch(`${API_V1}/analyses/${analysisId}/chat`, { credentials: "include" });
   return handleResponse(res);
 }

@@ -16,6 +16,7 @@ from app.models.requests import ProblemType
 from app.models.responses import AnalyzeResponse, FileInfo
 from app.services import analyses_repo
 from app.services import graph_builder as graph_svc
+from app.services import leakage as leakage_svc
 from app.services import llm_client
 from app.services import profiler as profiler_svc
 from app.services import semantic_scanner as scanner_svc
@@ -83,9 +84,15 @@ async def _stream(
             metadata={"edges": len(feature_graph.edges), "clusters": len(feature_graph.multicollinearity_clusters)},
         )
 
+        # Step 3.5 — deterministic leakage detection (computed, not LLM-guessed —
+        # runs before reasoning so the LLM explains real signals, not invents them)
+        leakage_evidence = await asyncio.to_thread(
+            leakage_svc.detect, df, target_column, resolved_type, data_profile.top_correlations
+        )
+
         # Step 4 — model training (uses resolved_type — no re-detection in trainer)
         stage = StageTracker("training")
-        yield stage.start("Training models and measuring accuracy...")
+        yield stage.start("Training models on a held-out test set...")
         model_scores = await asyncio.to_thread(model_trainer.train, df, target_column, resolved_type)
         yield stage.done(f"Trained {len(model_scores)} models", metadata={"model_count": len(model_scores)})
 
@@ -101,6 +108,7 @@ async def _stream(
                 semantic_labels=semantic_labels,
                 target_column=target_column,
                 problem_type=resolved_type,
+                leakage_evidence=leakage_evidence,
             )
             yield stage.done("AI insights ready", metadata={"insight_count": len(agentic_insights.insights)})
         except LLMRateLimitError:
@@ -123,6 +131,7 @@ async def _stream(
             graph=feature_graph,
             insights=agentic_insights,
             model_scores=model_scores,
+            leakage_evidence=leakage_evidence,
             preview_rows=preview_rows,
         )
 

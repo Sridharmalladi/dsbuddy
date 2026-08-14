@@ -1,17 +1,15 @@
-"""Sklearn model training — cross-validated scores, leak-free pipeline.
+"""Sklearn model training — held-out test set scores, leak-free pipeline.
 
-All preprocessing (imputation + encoding) is wrapped in sklearn Pipeline so it
-is fitted only on the training fold during cross-validation — preventing
-the leakage that inflates scores when imputing on the full dataset first.
+All preprocessing (imputation + encoding) is wrapped in sklearn Pipeline and
+fit only on the training split, never on the full dataset — preventing the
+leakage that inflates scores when imputing/encoding before the split.
 
-Fixes applied vs original:
-- Data leakage: imputer/encoder now inside Pipeline (fix #1)
-- StratifiedKFold for classification, KFold for regression (fix #3)
-- F1 macro added alongside F1 weighted (fix #5)
-- Problem type taken from caller — no duplicate detection here (fix #6)
-- OneHotEncoder for low-cardinality categoricals (fix #9)
-- Min 20 rows guard before CV (fix #8)
-- RMSE sign handled cleanly (fix #10)
+Every model is fit on an 80% train split and scored on the untouched 20%
+test split — not cross-validation. A model never sees its own test rows
+during fitting. Alongside the real models, a DummyClassifier/DummyRegressor
+baseline (majority-class / mean prediction) is always included so "94%
+accuracy" has something honest to be compared against — a model that
+barely beats the baseline isn't actually finding signal.
 """
 
 import math
@@ -22,6 +20,7 @@ import numpy as np
 import polars as pl
 from loguru import logger
 from sklearn.compose import ColumnTransformer
+from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.ensemble import (
     GradientBoostingClassifier,
     GradientBoostingRegressor,
@@ -30,7 +29,14 @@ from sklearn.ensemble import (
 )
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression, Ridge
-from sklearn.model_selection import KFold, StratifiedKFold, cross_validate
+from sklearn.metrics import (
+    accuracy_score,
+    f1_score,
+    mean_squared_error,
+    r2_score,
+    roc_auc_score,
+)
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, OrdinalEncoder
 
@@ -39,9 +45,9 @@ from app.models.requests import ProblemType
 from app.models.responses import ModelFitResult
 
 _MAX_ROWS = 10_000
-_CV_FOLDS = 3
+_TEST_SIZE = 0.2
 _TIMEOUT_SECONDS = 12
-_MIN_ROWS = 20
+_MIN_ROWS = 30  # leaves a minimum ~6-row test split at 20%
 _OHE_THRESHOLD = 10  # unique values below this → OneHotEncoder; otherwise OrdinalEncoder
 
 
@@ -54,7 +60,7 @@ def train(
     target_column: str,
     problem_type: ProblemType,
 ) -> list[ModelFitResult]:
-    """Train 3 models and return cross-validated scores.
+    """Train models (plus a baseline) and return held-out test set scores.
 
     problem_type must already be resolved (not ProblemType.unknown) by the
     caller; the trainer uses it directly without re-detecting.
@@ -97,7 +103,7 @@ def _train(df: pl.DataFrame, target: str, problem_type: ProblemType) -> list[Mod
         X, y = X[valid], y[valid]
 
     if len(y) < _MIN_ROWS:
-        logger.warning("Too few rows for meaningful CV", rows=len(y))
+        logger.warning("Too few rows for a meaningful train/test split", rows=len(y))
         return []
 
     preprocessor = _build_preprocessor(col_indices)
@@ -107,38 +113,45 @@ def _train(df: pl.DataFrame, target: str, problem_type: ProblemType) -> list[Mod
         y = y.astype(np.int64)
         n_classes = len(np.unique(y))
         models = [
-            ("Logistic Regression", LogisticRegression(max_iter=300, random_state=42)),
-            ("Random Forest", RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)),
-            ("Gradient Boosting", GradientBoostingClassifier(n_estimators=100, random_state=42)),
+            ("Baseline (majority class)", DummyClassifier(strategy="most_frequent", random_state=42), True),
+            ("Logistic Regression", LogisticRegression(max_iter=300, random_state=42), False),
+            ("Random Forest", RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1), False),
+            ("Gradient Boosting", GradientBoostingClassifier(n_estimators=100, random_state=42), False),
         ]
-        cv = StratifiedKFold(n_splits=_CV_FOLDS, shuffle=True, random_state=42)
-        scoring = {"accuracy": "accuracy", "f1_weighted": "f1_weighted", "f1_macro": "f1_macro"}
-        if n_classes == 2:
-            scoring["auc"] = "roc_auc"
+        try:
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, y, test_size=_TEST_SIZE, random_state=42, stratify=y
+            )
+        except ValueError:
+            # Stratify fails if some class has too few members — fall back to a plain split.
+            X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=_TEST_SIZE, random_state=42)
     else:
         y = y.astype(np.float64)
+        n_classes = 0
         models = [
-            ("Ridge Regression", Ridge()),
-            ("Random Forest", RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1)),
-            ("Gradient Boosting", GradientBoostingRegressor(n_estimators=100, random_state=42)),
+            ("Baseline (mean prediction)", DummyRegressor(strategy="mean"), True),
+            ("Ridge Regression", Ridge(), False),
+            ("Random Forest", RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1), False),
+            ("Gradient Boosting", GradientBoostingRegressor(n_estimators=100, random_state=42), False),
         ]
-        cv = KFold(n_splits=_CV_FOLDS, shuffle=True, random_state=42)
-        scoring = {"r2": "r2", "rmse": "neg_root_mean_squared_error"}
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=_TEST_SIZE, random_state=42)
 
-    # All 3 models submitted to one shared pool and cross-validated concurrently —
-    # sklearn/numpy release the GIL during the heavy CV loop, so this genuinely
-    # overlaps on multi-core machines instead of running one model at a time.
+    # All models submitted to one shared pool and fit concurrently — sklearn/numpy
+    # release the GIL during the heavy fit, so this genuinely overlaps on multi-core
+    # machines instead of running one model at a time.
     results = []
     with ThreadPoolExecutor(max_workers=len(models)) as ex:
         pending = []
-        for name, estimator in models:
+        for name, estimator, is_baseline in models:
             pipe = Pipeline([("pre", preprocessor), ("model", estimator)])
             t0 = time.perf_counter()
-            future = ex.submit(_cv_metrics, pipe, X, y, scoring, cv)
-            pending.append((name, future, t0))
+            future = ex.submit(
+                _holdout_metrics, pipe, X_train, y_train, X_test, y_test, is_classification, n_classes
+            )
+            pending.append((name, is_baseline, future, t0))
 
-        for name, future, t0 in pending:
-            result = _collect_result(name, future, t0)
+        for name, is_baseline, future, t0 in pending:
+            result = _collect_result(name, is_baseline, future, t0)
             results.append(result)
             logger.info("Model scored", name=name, metrics=result.metrics, error=result.error)
 
@@ -216,14 +229,14 @@ def _build_y(df: pl.DataFrame, target: str) -> tuple[np.ndarray, bool]:
 
 
 # ---------------------------------------------------------------------------
-# Preprocessor (goes inside Pipeline — fitted per fold, not on full data)
+# Preprocessor (goes inside Pipeline — fit only on the train split)
 # ---------------------------------------------------------------------------
 
 def _build_preprocessor(col_indices: dict[str, list[int]]) -> ColumnTransformer:
     """Build ColumnTransformer for imputation + encoding.
 
-    Must be placed inside sklearn.pipeline.Pipeline before cross_validate
-    so it is fitted only on training folds — preventing data leakage.
+    Must be placed inside sklearn.pipeline.Pipeline so it is fit only on the
+    training split — preventing leakage from the held-out test rows.
     """
     transformers = []
 
@@ -267,25 +280,35 @@ def _build_preprocessor(col_indices: dict[str, list[int]]) -> ColumnTransformer:
 # Scoring
 # ---------------------------------------------------------------------------
 
-def _cv_metrics(
+def _holdout_metrics(
     pipeline: Pipeline,
-    X: np.ndarray,
-    y: np.ndarray,
-    scoring: dict[str, str],
-    cv,
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    is_classification: bool,
+    n_classes: int,
 ) -> dict[str, float]:
-    """Pure CV computation — runs inside a worker thread, no timing/error handling."""
-    cv_results = cross_validate(pipeline, X, y, scoring=scoring, cv=cv, error_score="raise")
+    """Fit on train, score on the untouched test split. Runs inside a worker thread."""
+    pipeline.fit(X_train, y_train)
+    y_pred = pipeline.predict(X_test)
+
     metrics: dict[str, float] = {}
-    for key, scorer_name in scoring.items():
-        val = float(cv_results[f"test_{key}"].mean())
-        if scorer_name == "neg_root_mean_squared_error":
-            val = abs(val)
-        metrics[key] = _safe(val)
+    if is_classification:
+        metrics["accuracy"] = _safe(accuracy_score(y_test, y_pred))
+        metrics["f1_weighted"] = _safe(f1_score(y_test, y_pred, average="weighted", zero_division=0))
+        metrics["f1_macro"] = _safe(f1_score(y_test, y_pred, average="macro", zero_division=0))
+        if n_classes == 2 and hasattr(pipeline, "predict_proba"):
+            proba = pipeline.predict_proba(X_test)[:, 1]
+            metrics["auc"] = _safe(roc_auc_score(y_test, proba))
+    else:
+        metrics["r2"] = _safe(r2_score(y_test, y_pred))
+        metrics["rmse"] = _safe(math.sqrt(mean_squared_error(y_test, y_pred)))
+
     return metrics
 
 
-def _collect_result(name: str, future, t0: float) -> ModelFitResult:
+def _collect_result(name: str, is_baseline: bool, future, t0: float) -> ModelFitResult:
     """Await one model's future with its own timeout; never raises."""
     try:
         metrics = future.result(timeout=_TIMEOUT_SECONDS)
@@ -293,18 +316,21 @@ def _collect_result(name: str, future, t0: float) -> ModelFitResult:
             model_name=name,
             metrics=metrics,
             fit_time_seconds=round(time.perf_counter() - t0, 2),
+            is_baseline=is_baseline,
         )
     except FuturesTimeout:
         return ModelFitResult(
             model_name=name, metrics={},
             fit_time_seconds=round(time.perf_counter() - t0, 2),
             error="Timed out",
+            is_baseline=is_baseline,
         )
     except Exception as exc:
         return ModelFitResult(
             model_name=name, metrics={},
             fit_time_seconds=round(time.perf_counter() - t0, 2),
             error=str(exc)[:200],
+            is_baseline=is_baseline,
         )
 
 

@@ -135,6 +135,7 @@ export default function HistoryPage() {
         semantic_labels: null,
         insights: full.full_insights,
         model_scores: [],
+        leakage_evidence: [],
         preview_rows: [],
         analysis_id: full.id,
       };

@@ -149,15 +149,13 @@ export default function DashboardPage() {
 
           {/* AI insights */}
           <ErrorBoundary label="AI insights">
-            {result.insights ? (
-              <div className="rounded-xl border border-border p-5">
-                <InsightPanel insights={result.insights} modelScores={result.model_scores} />
-              </div>
-            ) : (
-              <div className="rounded border border-dashed border-border/60 p-10 text-center text-xs text-muted-foreground">
-                No AI insights — check the backend logs.
-              </div>
-            )}
+            <div className="rounded-xl border border-border p-5">
+              <InsightPanel
+                insights={result.insights}
+                modelScores={result.model_scores}
+                leakageEvidence={result.leakage_evidence}
+              />
+            </div>
           </ErrorBoundary>
 
           {/* Multicollinearity */}
@@ -225,8 +223,11 @@ function ProfileSummaryAside({ result }: { result: AnalyzeResponse }) {
       {/* Model scores */}
       {modelScores.length > 0 && (
         <section>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-            Baseline models · 3-fold CV
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">
+            Models
+          </p>
+          <p className="text-[9px] text-muted-foreground/60 mb-3">
+            Held-out 20% test set, not cross-validated
           </p>
           <div className="space-y-2.5">
             {modelScores.map((m) => {
@@ -236,7 +237,14 @@ function ProfileSummaryAside({ result }: { result: AnalyzeResponse }) {
               return (
                 <div key={m.model_name} className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-foreground truncate">{m.model_name}</span>
+                    <span className="text-xs text-foreground truncate flex items-center gap-1.5">
+                      {m.model_name}
+                      {m.is_baseline && (
+                        <span className="text-[8px] font-medium uppercase tracking-wide text-muted-foreground/60 border border-border/60 rounded px-1">
+                          baseline
+                        </span>
+                      )}
+                    </span>
                     {metricVal != null && !m.error && (
                       <span className="text-xs font-mono font-semibold text-foreground shrink-0">
                         {(metricVal * 100).toFixed(1)}%
