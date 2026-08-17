@@ -35,7 +35,7 @@ export default function LandingPage() {
     <div className="font-manrope min-h-dvh bg-background text-foreground">
       {/* Nav */}
       <div className="sticky top-0 z-40 flex items-center justify-between px-6 sm:px-12 py-4 border-b border-border bg-background/85 backdrop-blur-md">
-        <Logo iconSize={22} />
+        <Logo iconSize={34} wordmarkClass="text-xl" />
         <div className="flex items-center gap-7">
           <button onClick={() => scrollTo("how")} className="hidden sm:inline text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
             How it works
@@ -62,22 +62,22 @@ export default function LandingPage() {
         <div className="pointer-events-none absolute top-32 -left-16 h-80 w-80 rounded-full bg-brand opacity-[0.08] blur-[110px]" />
 
         <div className="relative mx-auto max-w-3xl">
-          <span className="inline-block rounded-full bg-brand-soft px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-brand-text mb-6">
+          <span className="inline-block rounded-full bg-brand-soft px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-brand-text mb-6 animate-fade-in-up animation-delay-100">
             AI dataset analysis
           </span>
-          <h1 className="font-heading text-5xl sm:text-6xl font-extrabold leading-[1.08] tracking-tight mb-5">
+          <h1 className="font-heading text-5xl sm:text-6xl font-extrabold leading-[1.08] tracking-tight mb-5 animate-fade-in-up animation-delay-150">
             Drop a file.
             <br />
             <span className="text-foreground/40">Walk out with answers.</span>
           </h1>
-          <p className="text-lg leading-relaxed text-muted-foreground max-w-xl mx-auto mb-9">
+          <p className="text-lg leading-relaxed text-muted-foreground max-w-xl mx-auto mb-9 animate-fade-in-up animation-delay-200">
             Upload a spreadsheet and dsbuddy profiles it, models it, and tells you what actually
             matters — in plain English, in under a minute.
           </p>
-          <div className="flex items-center justify-center gap-5">
+          <div className="flex items-center justify-center gap-5 animate-fade-in-up animation-delay-300">
             <Link
               href="/upload"
-              className="rounded-full bg-brand px-8 py-4 text-sm font-bold text-brand-foreground shadow-[0_12px_28px_-8px_var(--brand-soft)] hover:opacity-90 transition-opacity"
+              className="rounded-full bg-brand px-8 py-4 text-sm font-bold text-brand-foreground shadow-[0_12px_28px_-8px_var(--brand-soft)] hover:opacity-90 hover:shadow-[0_16px_34px_-8px_var(--brand-soft)] hover:-translate-y-0.5 transition-all"
             >
               Try it free
             </Link>
@@ -88,13 +88,13 @@ export default function LandingPage() {
               See how it works →
             </button>
           </div>
-          <p className="mt-11 text-xs text-muted-soft font-mono">
+          <p className="mt-11 text-xs text-muted-soft font-mono animate-fade-in-up animation-delay-400">
             200+ statistics · 3 cross-validated models · one verdict you can act on
           </p>
         </div>
 
         {/* Hero preview — mini app window */}
-        <div className="relative mx-auto mt-14 max-w-3xl text-left">
+        <div className="relative mx-auto mt-14 max-w-3xl text-left animate-fade-in-up animation-delay-500">
           <div className="rounded border border-border bg-secondary/40 shadow-[0_30px_70px_-30px_rgba(15,23,42,0.25)] p-5 sm:p-6">
             <div className="flex items-center gap-2.5 mb-5">
               <div className="flex gap-1.5">

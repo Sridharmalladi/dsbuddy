@@ -151,18 +151,23 @@ export default function PipelinePage() {
         </div>
       ) : (
         <div className="flex-1 px-6 py-12 sm:py-16">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-4xl">
             {/* Header */}
             <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-wider text-brand-text">
                 {phase === "done" ? "Complete" : `Step ${currentIdx + 1} of ${STAGES.length}`}
               </span>
-              <span className="text-xs font-mono text-muted-soft">{(elapsedMs / 1000).toFixed(1)}s</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-2.5 py-1 text-xs font-mono font-semibold text-foreground tabular-nums">
+                {phase === "running" && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse-dot" />
+                )}
+                {(elapsedMs / 1000).toFixed(1)}s
+              </span>
             </div>
-            <h1 className="font-heading text-3xl font-extrabold tracking-tight mb-2">
+            <h1 key={current.key} className="font-heading text-3xl font-extrabold tracking-tight mb-2 animate-fade-in-up">
               {phase === "done" ? "Analysis complete" : current.title}
             </h1>
-            <p className="text-sm text-muted-foreground mb-8 max-w-lg">
+            <p key={`${current.key}-desc`} className="text-sm text-muted-foreground mb-8 max-w-lg animate-fade-in-up animation-delay-100">
               {phase === "done" ? "Every stage finished clean. Opening your dashboard next." : current.desc}
             </p>
 
@@ -211,12 +216,12 @@ export default function PipelinePage() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-soft mb-2.5">
                   Data stream
                 </p>
-                <div className="font-mono text-[11.5px] h-[180px] overflow-y-auto flex flex-col gap-1.5">
+                <div className="font-mono text-[12.5px] leading-relaxed h-[200px] overflow-y-auto flex flex-col gap-2">
                   {logLines.map((line, i) => (
                     <p
                       key={i}
                       className={cn(
-                        "m-0",
+                        "m-0 break-words transition-colors",
                         i === logLines.length - 1 ? "text-foreground font-semibold" : "text-muted-foreground"
                       )}
                     >

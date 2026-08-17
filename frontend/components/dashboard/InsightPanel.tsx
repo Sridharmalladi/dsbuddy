@@ -87,7 +87,7 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
               <span className={cn("text-xs text-foreground flex items-center gap-1.5", isBest ? "font-bold" : "font-medium")}>
                 {m.model_name}
                 {m.is_baseline && (
-                  <span className="text-[9px] font-normal uppercase tracking-wide text-muted-foreground/60 border border-border/60 rounded px-1 py-px">
+                  <span className="text-[9px] font-normal uppercase tracking-wide text-muted-foreground/60 dark:text-muted-foreground/90 border border-border/60 rounded px-1 py-px">
                     baseline
                   </span>
                 )}
@@ -98,7 +98,7 @@ function ModelScoresPanel({ scores }: { scores: ModelFitResult[] }) {
                 ) : primaryVal != null ? (
                   <span className="flex items-center gap-1.5">
                     {primaryKey && (
-                      <span className="text-[9px] uppercase tracking-wide text-muted-foreground/60">{primaryKey}</span>
+                      <span className="text-[9px] uppercase tracking-wide text-muted-foreground/60 dark:text-muted-foreground/90">{primaryKey}</span>
                     )}
                     <span
                       className={cn(
@@ -211,7 +211,7 @@ export function InsightPanel({ insights, modelScores = [], leakageEvidence = [] 
           <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">
             <Term name="leakage">Leakage risk</Term>
           </p>
-          <p className="text-[11px] text-muted-foreground/60 mb-3">
+          <p className="text-[11px] text-muted-foreground/60 dark:text-muted-foreground/90 mb-3">
             Computed statistically, not AI-guessed — each one below is a threshold check, not an opinion.
           </p>
           <div className="space-y-2">
@@ -223,7 +223,7 @@ export function InsightPanel({ insights, modelScores = [], leakageEvidence = [] 
                     {LEAKAGE_REASON_LABEL[ev.reason]} · {ev.evidence}
                   </span>
                 </div>
-                <p className="text-[11px] text-foreground/70 mt-1 leading-relaxed">{ev.detail}</p>
+                <p className="text-[11px] text-foreground/70 dark:text-foreground/95 mt-1 leading-relaxed">{ev.detail}</p>
               </div>
             ))}
           </div>
@@ -236,7 +236,7 @@ export function InsightPanel({ insights, modelScores = [], leakageEvidence = [] 
           <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">
             Models
           </p>
-          <p className="text-[11px] text-muted-foreground/60 mb-3">
+          <p className="text-[11px] text-muted-foreground/60 dark:text-muted-foreground/90 mb-3">
             <Term name="held-out test set">Held-out 20% test set</Term> — fit on the other 80%, scored on rows never seen during training · click a row for all metrics
           </p>
           <ModelScoresPanel scores={modelScores} />
@@ -286,7 +286,7 @@ function FindingRow({ item }: { item: Insight }) {
     <div className="flex items-start gap-2.5">
       <SeverityDot severity={item.severity} />
       <div className="flex-1 min-w-0">
-        <p className="text-xs text-foreground/80 leading-relaxed">{item.message}</p>
+        <p className="text-xs text-foreground/80 dark:text-foreground/95 leading-relaxed">{item.message}</p>
         {item.columns.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {item.columns.slice(0, 5).map((col) => (
