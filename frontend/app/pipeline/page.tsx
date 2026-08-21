@@ -14,7 +14,7 @@ const STAGES: { key: PipelineStageStep; title: string; desc: string }[] = [
   { key: "scanning", title: "Column labeling", desc: "Claude tags what each column actually is." },
   { key: "profiling", title: "Statistical profile", desc: "Mean, skew, outliers, missing values, mutual information." },
   { key: "graph", title: "Feature graph", desc: "Correlation and mutual information across every feature." },
-  { key: "training", title: "Baseline models", desc: "Logistic regression, random forest, gradient boosting — 3-fold CV." },
+  { key: "training", title: "Baseline models", desc: "Logistic regression, random forest, gradient boosting — scored on a held-out test set." },
   { key: "reasoning", title: "AI reasoning", desc: "Claude reads the profile and writes the findings." },
 ];
 

@@ -48,12 +48,14 @@ export const TERM_DEFINITIONS: Record<string, string> = {
   MAR: "Missing At Random — the fact that a value is missing is related to other columns you can observe, but not to the missing value itself. Usually safe to impute.",
   MCAR: "Missing Completely At Random — missingness has no pattern at all. The safest kind.",
   MNAR: "Missing Not At Random — the value is missing because of the missing value itself (e.g. sick patients not reporting health scores). Hardest to handle correctly.",
-  "cross-validation":
-    "A technique to estimate model accuracy more reliably. We split the data into 3 folds, train on 2, test on 1, repeat 3 times, and average the results.",
+  "held-out test set":
+    "A slice of the data (20% here) set aside before training and never shown to the model. Scoring on it instead of the training data is what makes the score mean something.",
   accuracy: "The percentage of predictions that were correct. Simple, but misleading on imbalanced datasets.",
-  "f1 score":
-    "A balance between precision (don't cry wolf) and recall (catch everything). Better than accuracy when classes are imbalanced.",
-  AUC: "Area Under the ROC Curve. Measures how well the model separates the two classes regardless of which threshold you pick. 0.5 = random, 1.0 = perfect.",
+  f1_weighted:
+    "A balance between precision (don't cry wolf) and recall (catch everything), averaged across classes by how common each one is. Better than accuracy when classes are imbalanced.",
+  f1_macro:
+    "Same balance of precision and recall as F1, but every class counts equally regardless of size — a model that ignores a rare class gets punished here even if accuracy looks fine.",
+  auc: "Area Under the ROC Curve. Measures how well the model separates the two classes regardless of which threshold you pick. 0.5 = random, 1.0 = perfect.",
   "r2": "How much of the target's variation your model explains. 1.0 = perfect; 0 = no better than predicting the mean; negative = worse than the mean.",
-  RMSE: "Root Mean Squared Error — the average size of your prediction errors, in the same units as the target. Lower is better.",
+  rmse: "Root Mean Squared Error — the average size of your prediction errors, in the same units as the target. Lower is better.",
 };

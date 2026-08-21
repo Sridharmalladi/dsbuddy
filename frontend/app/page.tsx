@@ -21,7 +21,7 @@ const FAQS = [
   { q: "What files can I upload?", a: "CSV, XLSX, or Parquet. If you don't have one handy, try one of the sample datasets above." },
   { q: "Do I need to know how to code?", a: "No. Upload a file, name the column you want to predict or understand, and dsbuddy runs the rest." },
   { q: "What actually happens to my data?", a: "The file is profiled and modeled on the backend. If you're signed in, the results (not the raw file) are saved to your history." },
-  { q: "What models does it train?", a: "Logistic regression, random forest, and gradient boosting, each evaluated with 3-fold cross-validation so the scores are real, not guessed." },
+  { q: "What models does it train?", a: "Logistic regression, random forest, and gradient boosting, plus a baseline that just guesses the majority class — each scored on a 20% test set it never trained on, so you can see whether a model actually beats guessing." },
   { q: "Where do the AI insights come from?", a: "Claude reads the full statistical profile, not your raw rows, and writes the summary, recommendations, and leakage-risk flags." },
   { q: "Can I ask follow-up questions?", a: "Yes, up to 10 per analysis. Ask about data quality, which features matter, or what model to use next." },
 ] as const;
@@ -89,7 +89,7 @@ export default function LandingPage() {
             </button>
           </div>
           <p className="mt-11 text-xs text-muted-soft font-mono animate-fade-in-up animation-delay-400">
-            200+ statistics · 3 cross-validated models · one verdict you can act on
+            200+ statistics · 3 models on a held-out test set · one verdict you can act on
           </p>
         </div>
 
@@ -289,7 +289,7 @@ export default function LandingPage() {
           <Step
             n="05"
             title="Processing nodes"
-            desc="Three models train in parallel, each scored with 3-fold cross-validation."
+            desc="Three models train in parallel, each scored on a 20% test set they never saw during training."
             visual={
               <Panel>
                 <div className="space-y-2.5">

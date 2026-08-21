@@ -112,14 +112,22 @@ not recomputed per consumer (explicit perf fix: was up to ~2×N² separate
 queries before).
 
 **Model choices & scale limits:** LogReg/RF/GBM (classification) or
-Ridge/RF/GBM (regression), `StratifiedKFold` for classification /
-`KFold` for regression, 3 folds, capped at 10k training rows, 3 models
-trained **concurrently** (`ThreadPoolExecutor`, sklearn/numpy release the
-GIL during CV), 12s per-model timeout, never raises — bad model returns
-partial result with `.error` set, doesn't kill the other two. Why only
-3-fold / 3 models / 10k cap: this runs **synchronously inside an HTTP
-request the user is watching stream** — interactive-latency budget, not
-an offline sweep.
+Ridge/RF/GBM (regression), plus a Dummy baseline (majority-class / mean)
+always included so a raw score has something honest to be compared
+against — 4 fits total. Single 80/20 `train_test_split` (stratified for
+classification, falls back to a plain split if a class is too small to
+stratify) — not k-fold, one fit per model, not several. Capped at 10k
+training rows. All 4 trained **concurrently** (`ThreadPoolExecutor`,
+sklearn/numpy release the GIL during fit), each on its own **cloned**
+preprocessor (`sklearn.base.clone` — sharing one `ColumnTransformer`
+instance across concurrently-fitting threads was a real bug: `Pipeline`
+doesn't clone its steps, so every thread was mutating the same object's
+fitted state, and models would randomly come back with `.error` set for
+no data-related reason). 12s per-model timeout, never raises — a bad
+model returns a partial result with `.error` set, doesn't kill the
+others. Why a single split / 10k cap: this runs **synchronously inside an
+HTTP request the user is watching stream** — interactive-latency budget,
+not an offline sweep.
 
 **Imbalance:** flagged (ratio < 0.35 or minority < 10 samples), not
 auto-corrected (no SMOTE) — deliberate scope boundary, product triages,

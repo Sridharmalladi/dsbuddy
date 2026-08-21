@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 import numpy as np
 import polars as pl
 from loguru import logger
+from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.ensemble import (
@@ -143,7 +144,11 @@ def _train(df: pl.DataFrame, target: str, problem_type: ProblemType) -> list[Mod
     with ThreadPoolExecutor(max_workers=len(models)) as ex:
         pending = []
         for name, estimator, is_baseline in models:
-            pipe = Pipeline([("pre", preprocessor), ("model", estimator)])
+            # clone() the shared preprocessor per model — without it, all 4
+            # models fit the same ColumnTransformer instance concurrently
+            # (Pipeline doesn't clone its steps), and threads corrupt each
+            # other's fitted state. Manifests as models randomly "failing".
+            pipe = Pipeline([("pre", clone(preprocessor)), ("model", estimator)])
             t0 = time.perf_counter()
             future = ex.submit(
                 _holdout_metrics, pipe, X_train, y_train, X_test, y_test, is_classification, n_classes

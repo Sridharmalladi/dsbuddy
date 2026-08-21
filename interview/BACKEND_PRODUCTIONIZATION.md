@@ -162,8 +162,8 @@ is a "pay a small cost now to avoid a large cost later" call.
 **What I built:** `app/core/rate_limit.py` — a fixed-window counter (`ratelimit:{scope}:
 {user_id}:{minute_bucket}`), Redis `INCR` + `EXPIRE(60)`, with the same in-memory fallback
 pattern the codebase already used for chat message counts. Wired as a FastAPI dependency:
-`rate_limit("analyze", 5)`, `rate_limit("chat", 20)` — 5/min on `/analyze` (it runs 3 sklearn
-models with 3-fold CV plus 2 Claude calls — genuinely expensive), 20/min on chat.
+`rate_limit("analyze", 5)`, `rate_limit("chat", 20)` — 5/min on `/analyze` (it runs 4 sklearn
+model fits plus 2 Claude calls — genuinely expensive), 20/min on chat.
 
 **Why fixed-window, not sliding-window or token-bucket:** fixed-window has a known edge case
 (a client can send 2x the limit across a window boundary — e.g. 5 requests at 0:59 and 5 more

@@ -117,7 +117,7 @@ sequenceDiagram
     A->>G: correlation edges + multicollinearity clusters
     A-->>U: SSE: graph.done
     A-->>U: SSE: training.running
-    A->>M: 3 models, 3-fold CV, leak-free pipeline
+    A->>M: 3 models + baseline, 80/20 holdout, leak-free pipeline
     A-->>U: SSE: training.done
     A-->>U: SSE: reasoning.running
     A->>C: Sonnet/Haiku — single-shot JSON reasoning
@@ -915,14 +915,18 @@ ranked lists — the reasoning layer's "top predictors" narrative is grounded
 in two independent signals rather than one that structurally can't see
 non-linear relationships.
 
-**"Why 3-fold CV and only 3 models, capped at 10k rows?"**
+**"Why a single 80/20 holdout split and only 3 models, capped at 10k rows?"**
 *Answer:* this runs synchronously inside an HTTP request the user is
 actively watching stream, with a 12-second per-model timeout — it's an
-interactive-latency budget, not an offline model-selection sweep. 3 folds
-and a 10k-row cap keep worst-case wall-clock bounded; the three
-concurrently-executed models (`ThreadPoolExecutor`, relying on
-scikit-learn/numpy releasing the GIL) further bound total latency to
-roughly the slowest single model rather than the sum of all three.
+interactive-latency budget, not an offline model-selection sweep. A single
+train/test split means every model fits once, not several times over like
+k-fold would; that and the 10k-row cap keep worst-case wall-clock bounded
+and predictable. The three real models — plus a Dummy baseline
+(majority-class / mean prediction) that's always included so a raw
+accuracy number has something honest to be compared against — run
+concurrently (`ThreadPoolExecutor`, relying on scikit-learn/numpy
+releasing the GIL), bounding total latency to roughly the slowest single
+model rather than the sum of all four.
 
 **"Is this actually 'agentic AI'?"**
 *Why it matters:* this is a real gap between the original spec and the
