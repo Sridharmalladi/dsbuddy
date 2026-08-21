@@ -70,13 +70,16 @@ export async function* analyzeDatasetStream(
   file: File,
   target_column: string,
   problem_type: ProblemType,
-  domain?: string
+  domain?: string,
+  whatIf?: { dropColumns: string[]; parentAnalysisId?: string | null }
 ): AsyncGenerator<StreamEvent> {
   const form = new FormData();
   form.append("file", file);
   form.append("target_column", target_column);
   form.append("problem_type", problem_type);
   if (domain) form.append("domain", domain);
+  if (whatIf?.dropColumns.length) form.append("drop_columns", whatIf.dropColumns.join(","));
+  if (whatIf?.parentAnalysisId) form.append("parent_analysis_id", whatIf.parentAnalysisId);
 
   const res = await fetch(`${API_V1}/analyze`, {
     method: "POST",
@@ -117,7 +120,8 @@ export async function* analyzeDatasetStream(
 export type ChatStreamEvent =
   | { type: "delta"; text: string }
   | { type: "done"; remaining: number }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "transform"; drop_columns: string[]; remaining: number };
 
 export async function* sendChatMessageStream(
   payload: ChatRequest

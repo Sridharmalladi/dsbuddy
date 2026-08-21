@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
-import { sendChatMessageStream } from "@/lib/api";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { sendChatMessageStream, analyzeDatasetStream } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
-import type { AnalyzeResponse } from "@/lib/types";
+import type { AnalyzeResponse, ProblemType } from "@/lib/types";
 import {
   Sheet,
   SheetContent,
@@ -113,12 +113,22 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
     setChatOpen,
     sessionId,
     analysisId,
+    rootAnalysisId,
+    droppedColumns,
+    applyWhatIf,
   } = useAppStore();
 
   const [input, setInput] = useState("");
   const [streamingText, setStreamingText] = useState<string | null>(null);
+  const [whatIfStatus, setWhatIfStatus] = useState<string | null>(null);
+  // A drop request is matched on keyword + real column name, which can
+  // false-positive on an ordinary question that happens to name a column
+  // ("does accuracy drop when age increases") — confirm before actually
+  // spending a real pipeline rerun on it.
+  const [pendingDrop, setPendingDrop] = useState<string[] | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const isStreaming = streamingText !== null;
+  const isBusy = isStreaming || whatIfStatus !== null || pendingDrop !== null;
   const bottomRef = useRef<HTMLDivElement>(null);
   const accRef = useRef("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -126,6 +136,11 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingText, isChatOpen]);
+
+  const availableColumns = useMemo(
+    () => result.profile?.columns.map((c) => c.name) ?? [],
+    [result.profile]
+  );
 
   const contextSummary = [
     result.insights?.summary ?? `Dataset: ${result.file_info.filename}, ${result.file_info.row_count} rows, ${result.file_info.column_count} columns.`,
@@ -141,8 +156,56 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
       })
     : undefined;
 
+  // A what-if drop request doesn't get a prose reply — /chat detects it
+  // deterministically (real column names + a drop keyword, see
+  // chat_client.parse_drop_request) and hands back the full cumulative drop
+  // list instead. This re-POSTs the original sample with that transform
+  // applied and streams the real pipeline back into the same drawer.
+  const runWhatIf = useCallback(async (dropColumns: string[]) => {
+    const newlyDropped = dropColumns.slice(droppedColumns.length);
+    const label = (newlyDropped.length ? newlyDropped : dropColumns).join(", ");
+    setWhatIfStatus("Fetching original dataset…");
+
+    try {
+      const res = await fetch(`/samples/${result.file_info.filename}`);
+      const blob = await res.blob();
+      const file = new File([blob], result.file_info.filename, { type: "text/csv" });
+
+      for await (const event of analyzeDatasetStream(
+        file,
+        result.target_column,
+        result.problem_type as ProblemType,
+        result.domain ?? undefined,
+        { dropColumns, parentAnalysisId: rootAnalysisId ?? analysisId ?? undefined }
+      )) {
+        if (event.step === "done") {
+          applyWhatIf(event.data, dropColumns);
+          const best = event.data.model_scores?.find((m) => !m.is_baseline && !m.error);
+          const metric = best ? Object.entries(best.metrics)[0] : null;
+          addMessage({
+            role: "assistant",
+            content: best && metric
+              ? `Dropped ${label} and reran it — best model now ${best.model_name} at ${(metric[1] * 100).toFixed(1)}% ${metric[0]}.`
+              : `Dropped ${label} and reran the analysis.`,
+          });
+          setWhatIfStatus(null);
+          return;
+        }
+        if (event.step === "error") {
+          setErrorMsg(event.message);
+          setWhatIfStatus(null);
+          return;
+        }
+        setWhatIfStatus(event.message);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Couldn't rerun the analysis. Is the backend running?");
+      setWhatIfStatus(null);
+    }
+  }, [result, droppedColumns, rootAnalysisId, analysisId, applyWhatIf, addMessage]);
+
   const sendMessage = useCallback(async (question: string) => {
-    if (!question.trim() || isStreaming || messagesRemaining <= 0) return;
+    if (!question.trim() || isBusy || messagesRemaining <= 0) return;
 
     setErrorMsg(null);
     addMessage({ role: "user", content: question });
@@ -156,6 +219,9 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
         context_summary: contextSummary,
         context_insights: contextInsights,
         analysis_id: analysisId ?? undefined,
+        target_column: result.target_column,
+        available_columns: availableColumns,
+        already_dropped: droppedColumns,
       })) {
         if (event.type === "delta") {
           accRef.current += event.text;
@@ -167,13 +233,29 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
         } else if (event.type === "error") {
           setErrorMsg(event.message);
           setStreamingText(null);
+        } else if (event.type === "transform") {
+          setStreamingText(null);
+          setMessagesRemaining(event.remaining);
+          setPendingDrop(event.drop_columns);
         }
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Connection error. Is the backend running?");
       setStreamingText(null);
     }
-  }, [isStreaming, messagesRemaining, sessionId, contextSummary, contextInsights, addMessage, setMessagesRemaining, analysisId]);
+  }, [isBusy, messagesRemaining, sessionId, contextSummary, contextInsights, addMessage, setMessagesRemaining, analysisId, result.target_column, availableColumns, droppedColumns]);
+
+  function confirmDrop() {
+    if (!pendingDrop) return;
+    const cols = pendingDrop;
+    setPendingDrop(null);
+    runWhatIf(cols);
+  }
+
+  function cancelDrop() {
+    setPendingDrop(null);
+    addMessage({ role: "assistant", content: "Okay — leaving the columns as they are." });
+  }
 
   function handleSend() {
     const q = input.trim();
@@ -242,7 +324,7 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
                     <button
                       key={s}
                       onClick={() => sendMessage(s)}
-                      disabled={isStreaming || exhausted}
+                      disabled={isBusy || exhausted}
                       className="w-full text-left rounded-lg border border-border/70 px-3.5 py-2.5 text-[13px] text-muted-foreground hover:border-foreground/20 hover:text-foreground hover:bg-secondary/50 transition-all disabled:opacity-40 cursor-pointer"
                     >
                       {s}
@@ -257,6 +339,39 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
                 ))}
                 {streamingText !== null && (
                   <MessageBubble role="assistant" content={stripMarkdown(streamingText)} streaming />
+                )}
+                {whatIfStatus !== null && (
+                  <MessageBubble role="assistant" content={whatIfStatus} streaming />
+                )}
+                {pendingDrop !== null && (
+                  <div className="flex gap-2.5 animate-fade-in-up">
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-bold mt-0.5 bg-secondary text-muted-foreground border border-border">
+                      AI
+                    </div>
+                    <div className="max-w-[80%] rounded-xl rounded-tl-sm border border-border/60 bg-secondary text-foreground px-3.5 py-2.5 text-[13px] leading-relaxed space-y-2.5">
+                      <p className="text-foreground">
+                        Drop{" "}
+                        <span className="font-mono text-[12px]">
+                          {pendingDrop.slice(droppedColumns.length).join(", ") || pendingDrop.join(", ")}
+                        </span>{" "}
+                        and rerun the analysis?
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={confirmDrop}
+                          className="rounded-md bg-foreground text-background px-3 py-1.5 text-xs font-semibold hover:opacity-85 active:scale-[0.97] transition-all cursor-pointer"
+                        >
+                          Rerun
+                        </button>
+                        <button
+                          onClick={cancelDrop}
+                          className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-background transition-all cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </>
             )}
@@ -290,14 +405,14 @@ export function ChatDrawer({ result }: ChatDrawerProps) {
                     handleSend();
                   }
                 }}
-                disabled={exhausted || isStreaming}
-                placeholder={exhausted ? "No messages remaining" : "Ask about this dataset…"}
+                disabled={exhausted || isBusy}
+                placeholder={exhausted ? "No messages remaining" : "Ask about this dataset… (try “what if I drop x”)"}
                 rows={2}
                 className="flex-1 resize-none rounded-lg border border-border bg-secondary/40 px-3.5 py-2.5 text-[13px] text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-ring focus:border-foreground/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               />
               <button
                 onClick={handleSend}
-                disabled={!input.trim() || exhausted || isStreaming}
+                disabled={!input.trim() || exhausted || isBusy}
                 className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg bg-foreground text-background hover:opacity-85 active:scale-[0.95] transition-all disabled:opacity-25 cursor-pointer"
                 aria-label="Send"
               >

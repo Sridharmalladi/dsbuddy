@@ -23,12 +23,19 @@ def save_analysis_with_meta(
     target_column: str,
     problem_type: str,
     domain: Optional[str],
+    parent_analysis_id: Optional[str] = None,
+    dropped_columns: Optional[list[str]] = None,
 ) -> str:
     """Insert one row into `analyses` with target/problem_type/domain metadata.
 
     Returns empty string on failure — callers log the error but don't crash
     the response. The analysis result has already been computed and streamed;
     a DB write failure shouldn't undo the user's analysis.
+
+    parent_analysis_id links a what-if rerun (a dropped-column variant) back
+    to the original analysis it started from, so history/the session switcher
+    can group a thread of reruns under one root instead of listing them as
+    unrelated rows.
     """
     fi = result.file_info
     insights = result.insights
@@ -41,12 +48,19 @@ def save_analysis_with_meta(
         "target_column": target_column,
         "problem_type": problem_type,
         "domain": domain,
+        "parent_analysis_id": parent_analysis_id or None,
+        "dropped_columns": dropped_columns or [],
         "row_count": fi.row_count,
         "column_count": fi.column_count,
         "quality_score": quality_score,
         "summary": summary,
         "full_insights": insights.model_dump() if insights else None,
         "graph": result.graph.model_dump() if result.graph else None,
+        # Full snapshot — lets a reopened session (history or the session
+        # switcher) restore the *exact* dashboard, not a hand-rebuilt partial
+        # one. full_insights/graph above stay too, for the lightweight list
+        # view (list_analyses) which intentionally skips full_result.
+        "full_result": result.model_dump(),
     }
 
     try:
@@ -115,7 +129,7 @@ def list_analyses(user_id: str) -> list[dict[str, Any]]:
         resp = (
             get_client()
             .table("analyses")
-            .select("id, filename, target_column, quality_score, summary, row_count, column_count, created_at")
+            .select("id, filename, target_column, quality_score, summary, row_count, column_count, created_at, parent_analysis_id, dropped_columns")
             .eq("user_id", user_id)
             .order("created_at", desc=True)
             .execute()

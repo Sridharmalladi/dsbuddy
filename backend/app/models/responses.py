@@ -165,6 +165,12 @@ class AnalyzeResponse(BaseModel):
     """Top-level response for POST /analyze (grows with each slice)."""
 
     file_info: FileInfo
+    # Threaded through so the dashboard/chat still know these after
+    # pendingUpload (frontend-only, in-memory) is cleared post-pipeline —
+    # needed to re-POST a what-if (dropped-column) rerun of this analysis.
+    target_column: str = ""
+    problem_type: str = ""
+    domain: Optional[str] = None
     semantic_labels: Optional[dict[str, str]] = None
     profile: Optional[DataProfile] = None
     graph: Optional[FeatureGraph] = None

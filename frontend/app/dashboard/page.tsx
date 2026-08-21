@@ -19,6 +19,7 @@ import { DataPreviewTable } from "@/components/dashboard/DataPreviewTable";
 import { QualityBadge, deriveQualityTier } from "@/components/dashboard/QualityBadge";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SessionSwitcher } from "@/components/SessionSwitcher";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeftIcon } from "lucide-react";
 import { useAssist } from "@/lib/assist-context";
@@ -105,6 +106,7 @@ export default function DashboardPage() {
           >
             Ask AI
           </button>
+          <SessionSwitcher />
           <ThemeToggle />
         </div>
       </nav>

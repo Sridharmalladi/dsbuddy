@@ -7,6 +7,7 @@ import type { ProblemType } from "@/lib/types";
 import { AlertCircleIcon, ClockIcon, Loader2Icon, ShieldAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SessionSwitcher } from "@/components/SessionSwitcher";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 
@@ -93,6 +94,7 @@ export default function UploadPage() {
           <Logo iconSize={20} />
         </Link>
         <div className="flex items-center gap-2">
+          <SessionSwitcher />
           <ThemeToggle />
         </div>
       </nav>

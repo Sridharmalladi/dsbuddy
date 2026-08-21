@@ -41,6 +41,9 @@ async def chat_stream(
             context_insights=request.context_insights,
             user_id=user_id,
             analysis_id=request.analysis_id,
+            target_column=request.target_column,
+            available_columns=request.available_columns,
+            already_dropped=request.already_dropped,
         ),
         media_type="text/event-stream",
         headers={

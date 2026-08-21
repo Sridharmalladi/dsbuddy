@@ -33,3 +33,14 @@ class ChatRequest(BaseModel):
         max_length=64,
         description="UUID of the analysis row in Supabase — required to persist chat messages",
     )
+    target_column: str = Field(default="", max_length=200)
+    available_columns: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="Real column names on the current analysis — a drop request is only honoured against this list",
+    )
+    already_dropped: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="Columns already dropped earlier in this what-if thread",
+    )

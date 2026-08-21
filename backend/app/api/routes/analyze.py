@@ -50,6 +50,8 @@ async def _stream(
     pre_sampled: bool,
     user_id: str = "",
     domain: Optional[str] = None,
+    parent_analysis_id: Optional[str] = None,
+    dropped_columns: Optional[list[str]] = None,
 ) -> AsyncGenerator[str, None]:
     """Async generator that runs each analysis step and yields SSE events."""
     try:
@@ -126,6 +128,9 @@ async def _stream(
 
         result = AnalyzeResponse(
             file_info=file_info,
+            target_column=target_column,
+            problem_type=resolved_type.value,
+            domain=domain,
             semantic_labels=semantic_labels,
             profile=data_profile,
             graph=feature_graph,
@@ -141,6 +146,7 @@ async def _stream(
             analysis_id = await asyncio.to_thread(
                 analyses_repo.save_analysis_with_meta,
                 user_id, result, target_column, resolved_type.value, domain,
+                parent_analysis_id, dropped_columns,
             )
 
         # Embed analysis_id in the done payload so frontend can reference it
@@ -173,6 +179,12 @@ async def analyze(
     target_column: Annotated[str, Form(description="Name of the prediction target column")],
     problem_type: Annotated[ProblemType, Form()] = ProblemType.unknown,
     domain: Annotated[Optional[str], Form(description="Optional domain hint")] = None,
+    drop_columns: Annotated[
+        Optional[str], Form(description="Comma-separated column names to drop before analysis — a what-if rerun")
+    ] = None,
+    parent_analysis_id: Annotated[
+        Optional[str], Form(description="Root analysis id this what-if rerun belongs to")
+    ] = None,
     user_id: str = Depends(get_current_user),
 ) -> StreamingResponse:
     logger.info(
@@ -180,6 +192,7 @@ async def analyze(
         filename=file.filename,
         target_column=target_column,
         problem_type=problem_type,
+        drop_columns=drop_columns,
     )
 
     content = await file.read()
@@ -196,6 +209,27 @@ async def analyze(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"error": str(exc), "code": "PARSE_ERROR", "where": "file_loader"},
         ) from exc
+
+    requested: list[str] = []
+    if drop_columns:
+        requested = [c.strip() for c in drop_columns.split(",") if c.strip()]
+        if target_column in requested:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"error": f"Can't drop the target column '{target_column}'.", "code": "INVALID_DROP", "where": "analyze"},
+            )
+        missing = [c for c in requested if c not in df.columns]
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"error": f"Column(s) not found: {', '.join(missing)}", "code": "INVALID_DROP", "where": "analyze"},
+            )
+        df = df.drop(requested)
+        if df.width < 2:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"error": "Too few columns left to analyse after dropping those.", "code": "INVALID_DROP", "where": "analyze"},
+            )
 
     if target_column not in df.columns:
         raise HTTPException(
@@ -222,7 +256,11 @@ async def analyze(
     )
 
     return StreamingResponse(
-        _stream(df, file_info, target_column, problem_type, pre_sampled, user_id=user_id, domain=domain),
+        _stream(
+            df, file_info, target_column, problem_type, pre_sampled,
+            user_id=user_id, domain=domain,
+            parent_analysis_id=parent_analysis_id, dropped_columns=requested,
+        ),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

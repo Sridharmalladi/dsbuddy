@@ -148,6 +148,12 @@ export interface LeakageEvidence {
 
 export interface AnalyzeResponse {
   file_info: FileInfo;
+  // Threaded through so the dashboard/chat still know these after
+  // pendingUpload (in-memory only) is cleared post-pipeline — needed to
+  // re-POST a what-if (dropped-column) rerun of this analysis.
+  target_column: string;
+  problem_type: string;
+  domain: string | null;
   profile: DataProfile | null;
   graph: FeatureGraph | null;
   semantic_labels: Record<string, string> | null;
@@ -170,6 +176,10 @@ export interface HistoryAnalysis {
   row_count: number;
   column_count: number;
   created_at: string;
+  // Null for a root analysis; set to the root's id for a what-if rerun.
+  parent_analysis_id: string | null;
+  // Cumulative columns dropped to reach this row — [] for a root analysis.
+  dropped_columns: string[];
 }
 
 export interface FullAnalysis extends HistoryAnalysis {
@@ -178,6 +188,9 @@ export interface FullAnalysis extends HistoryAnalysis {
   full_insights: AgenticInsights | null;
   graph: FeatureGraph | null;
   chat_history: ChatMessage[];
+  // Complete AnalyzeResponse snapshot — absent on rows saved before this
+  // field existed, so callers must handle null (see lib/openAnalysis.ts).
+  full_result: AnalyzeResponse | null;
 }
 
 // ── Chat ───────────────────────────────────────────────────────────────────────
@@ -188,6 +201,9 @@ export interface ChatRequest {
   context_summary: string;
   context_insights?: string;
   analysis_id?: string;
+  target_column?: string;
+  available_columns?: string[];
+  already_dropped?: string[];
 }
 
 export interface ChatResponse {

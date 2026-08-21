@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { useQuery } from "@tanstack/react-query";
-import { listAnalyses, getAnalysis } from "@/lib/api";
+import { listAnalyses } from "@/lib/api";
+import { openAnalysis } from "@/lib/openAnalysis";
 import { useAppStore } from "@/lib/store";
-import type { FullAnalysis, HistoryAnalysis } from "@/lib/types";
+import type { HistoryAnalysis } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { QualityBadge, type QualityTier } from "@/components/dashboard/QualityBadge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CalendarIcon, DatabaseIcon, ArrowRightIcon, UploadIcon } from "lucide-react";
+import { CalendarIcon, DatabaseIcon, ArrowRightIcon, UploadIcon, GitBranchIcon } from "lucide-react";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -30,13 +31,16 @@ function _mapScore(score: string): QualityTier {
 
 function AnalysisCard({
   item,
+  reruns,
   onOpen,
-  loading,
+  loadingId,
 }: {
   item: HistoryAnalysis;
+  reruns: HistoryAnalysis[];
   onOpen: (id: string) => void;
-  loading: boolean;
+  loadingId: string | null;
 }) {
+  const loading = loadingId === item.id;
   return (
     <div className="group rounded-xl border border-border bg-background p-5 flex flex-col gap-4 hover:border-foreground/15 hover:shadow-md transition-all duration-200">
       <div className="flex items-start justify-between gap-3">
@@ -81,6 +85,30 @@ function AnalysisCard({
           </>
         )}
       </button>
+
+      {reruns.length > 0 && (
+        <div className="-mx-5 -mb-5 mt-1 border-t border-border/60 bg-secondary/20 px-5 py-3 rounded-b-xl">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70 mb-2 flex items-center gap-1.5">
+            <GitBranchIcon className="h-3 w-3" />
+            {reruns.length} what-if {reruns.length === 1 ? "rerun" : "reruns"}
+          </p>
+          <div className="space-y-1">
+            {reruns.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => onOpen(c.id)}
+                disabled={loadingId === c.id}
+                className="w-full flex items-center justify-between gap-2 text-left text-[11px] text-muted-foreground hover:text-foreground py-1 disabled:opacity-40 cursor-pointer"
+              >
+                <span className="truncate">
+                  dropped {c.dropped_columns.join(", ") || "—"}
+                </span>
+                <span className="shrink-0 opacity-60">{formatDate(c.created_at)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -108,7 +136,7 @@ function HistorySkeletons() {
 
 export default function HistoryPage() {
   const router = useRouter();
-  const { setResult, resetChat, loadHistory } = useAppStore();
+  const { hydrateSession, resetChat, loadHistory } = useAppStore();
   const [loadingId, setLoadingId] = useState<string | null>(null);
 
   const { data: analyses, isLoading, error } = useQuery({
@@ -116,44 +144,32 @@ export default function HistoryPage() {
     queryFn: listAnalyses,
   });
 
+  // Roots (no parent) each carry their what-if reruns nested underneath,
+  // so a whole thread reads as one card instead of N unrelated ones.
+  const roots: HistoryAnalysis[] = [];
+  const childrenByRoot = new Map<string, HistoryAnalysis[]>();
+  for (const item of analyses ?? []) {
+    if (!item.parent_analysis_id) {
+      roots.push(item);
+    } else {
+      const list = childrenByRoot.get(item.parent_analysis_id) ?? [];
+      list.push(item);
+      childrenByRoot.set(item.parent_analysis_id, list);
+    }
+  }
+  // A child whose root isn't in this user's list (shouldn't happen, but
+  // don't silently drop it) surfaces as its own top-level card.
+  const knownRootIds = new Set(roots.map((r) => r.id));
+  childrenByRoot.forEach((kids, rootId) => {
+    if (!knownRootIds.has(rootId)) roots.push(...kids);
+  });
+  roots.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+
   async function handleOpen(id: string) {
     if (loadingId) return;
     setLoadingId(id);
     try {
-      const full: FullAnalysis = await getAnalysis(id);
-
-      const analyzeResult = {
-        file_info: {
-          filename: full.filename,
-          size_bytes: 0,
-          row_count: full.row_count,
-          column_count: full.column_count,
-          columns: [],
-        },
-        profile: null,
-        graph: full.graph,
-        semantic_labels: null,
-        insights: full.full_insights,
-        model_scores: [],
-        leakage_evidence: [],
-        preview_rows: [],
-        analysis_id: full.id,
-      };
-
-      resetChat();
-      setResult(analyzeResult, `history_${id}`);
-
-      if (full.chat_history?.length) {
-        const userCount = full.chat_history.filter((m) => m.role === "user").length;
-        loadHistory(
-          full.chat_history.map((m) => ({
-            role: m.role as "user" | "assistant",
-            content: m.content,
-          })),
-          Math.max(0, 10 - userCount)
-        );
-      }
-
+      await openAnalysis(id, { hydrateSession, resetChat, loadHistory });
       router.push("/dashboard");
     } catch {
       setLoadingId(null);
@@ -207,12 +223,13 @@ export default function HistoryPage() {
 
         {analyses && analyses.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in-up animation-delay-100">
-            {analyses.map((item) => (
+            {roots.map((item) => (
               <AnalysisCard
                 key={item.id}
                 item={item}
+                reruns={childrenByRoot.get(item.id) ?? []}
                 onOpen={handleOpen}
-                loading={loadingId === item.id}
+                loadingId={loadingId}
               />
             ))}
           </div>
