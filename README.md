@@ -1,14 +1,6 @@
-<div align="center">
-
 # dsbuddy
 
-**From a dataset to a clear, evidence-backed analysis.**
-
-[Open dsbuddy](https://www.dsbuddy.com/) · [API](https://dsbuddy.onrender.com/)
-
-</div>
-
-dsbuddy profiles a curated dataset, trains baseline and machine-learning models, and turns the results into plain-language findings. Ask a follow-up or run a what-if change to recompute the analysis.
+A data-analysis app that takes a dataset and helps turn it into charts, findings, and a plain-language explanation. [Open the app](https://www.dsbuddy.com/).
 
 ## What you get
 
