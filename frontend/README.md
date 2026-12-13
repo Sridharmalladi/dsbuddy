@@ -1,4 +1,6 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# dsbuddy frontend
+
+The web interface for dsbuddy. It lets people upload a dataset, follow the analysis, and review the resulting charts and findings. The frontend is built with Next.js.
 
 ## Getting Started
 
